@@ -409,7 +409,7 @@ body.splash::before{background:var(--hero-a)}
 
 /* ===== v5 visual layer ===== */
 body::before{background:var(--bg)}
-.aura{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:var(--bg)}
+.aura{position:fixed;inset:-4%;z-index:-1;pointer-events:none;overflow:hidden;background:var(--bg);isolation:isolate;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 .aura i{position:absolute;border-radius:50%;filter:blur(80px);opacity:.9}
 .aura i:nth-child(1){width:60vmax;height:60vmax;left:-15vmax;top:-20vmax;background:var(--orb1)}
 .aura i:nth-child(2){width:55vmax;height:55vmax;right:-18vmax;top:10vmax;background:var(--orb2)}
@@ -608,12 +608,19 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 :root{--shadow-hi:0 2px 2px rgba(60,40,80,.05),0 28px 64px rgba(90,60,130,.2);--spring:cubic-bezier(.2,.9,.3,1.15);--ease:cubic-bezier(.2,.7,.2,1)}
 :root[data-theme="dark"]{--shadow-hi:0 1px 1px rgba(0,0,0,.25),0 26px 60px rgba(0,0,0,.5)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--shadow-hi:0 1px 1px rgba(0,0,0,.25),0 26px 60px rgba(0,0,0,.5)}}
-/* ambient aura drift */
-.aura i{animation:orbx 44s ease-in-out infinite alternate}
-.aura i:nth-child(2){animation-duration:57s;animation-delay:-14s}
-.aura i:nth-child(3){animation-duration:49s;animation-delay:-23s}
-.aura i:nth-child(4){animation-duration:63s;animation-delay:-8s}
-@keyframes orbx{to{transform:translate3d(5vmax,-4vmax,0) scale(1.08)}}
+/* ambient aura drift — each orb wanders its own path so they merge and split
+   through the shared blur like liquid (translate/scale/rotate properties are
+   composited — no repaints, cheap on mobile GPUs) */
+.aura i{animation:orb1 58s ease-in-out infinite,orbw 23s ease-in-out infinite alternate}
+.aura i:nth-child(2){animation-name:orb2,orbw;animation-duration:67s,27s;animation-delay:-19s,-7s}
+.aura i:nth-child(3){animation-name:orb3,orbw;animation-duration:74s,19s;animation-delay:-41s,-13s}
+.aura i:nth-child(4){animation-name:orb4,orbw;animation-duration:83s,29s;animation-delay:-9s,-3s}
+@keyframes orb1{0%,100%{translate:0 0}25%{translate:16vmax -9vmax}50%{translate:-7vmax 12vmax}75%{translate:9vmax 5vmax}}
+@keyframes orb2{0%,100%{translate:0 0}30%{translate:-14vmax 8vmax}60%{translate:6vmax -15vmax}80%{translate:-5vmax -4vmax}}
+@keyframes orb3{0%,100%{translate:0 0}33%{translate:-10vmax -13vmax}66%{translate:13vmax 9vmax}}
+@keyframes orb4{0%,100%{translate:0 0}40%{translate:11vmax 13vmax}70%{translate:-11vmax -6vmax}}
+/* squash + slow spin = organic blob wobble without border-radius repaints */
+@keyframes orbw{0%{scale:1 .92;rotate:0deg}50%{scale:.88 1.08;rotate:14deg}100%{scale:1 .92;rotate:0deg}}
 /* entrance motion — skipped on .msgs/.bub where realtime re-renders */
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 /* content blocks now reveal on scroll (see .rv / setupFX) — rise stays for
@@ -772,6 +779,23 @@ body.tabhide .tabbar{transform:translateY(calc(100% + env(safe-area-inset-bottom
   .rv{opacity:1;transform:none}
   ::view-transition-old(root),::view-transition-new(root){animation:none}
 }
+
+/* ===== v10 liquid aura ===== */
+/* a rotating conic sheen drifts through the orbs — the "aurora current".
+   one transformed layer, zero repaints; soft-light keeps it spectral */
+.aura::before{content:"";position:absolute;left:50%;top:50%;width:230vmax;height:230vmax;translate:-50% -50%;
+  background:conic-gradient(from 0deg,transparent 0 10%,var(--orb1) 17%,transparent 30%,var(--orb2) 45%,transparent 58%,var(--orb3) 73%,transparent 86%);
+  filter:blur(70px);opacity:.14;mix-blend-mode:soft-light;animation:aurora 110s linear infinite}
+:root[data-theme="dark"] .aura::before{opacity:.22}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .aura::before{opacity:.22}}
+@keyframes aurora{to{transform:rotate(1turn)}}
+/* mobile: fewer fills + lighter sheen — same motion, lower GPU cost */
+@media (max-width:700px){
+  .aura i:nth-child(4){display:none}
+  .aura::before{opacity:.1;width:190vmax;height:190vmax}
+  .aura i{filter:blur(64px)}
+}
+@media (prefers-reduced-motion:reduce){.aura::before{animation:none}}
 </style>
 
 <div class="aura" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -1503,6 +1527,14 @@ addEventListener('scroll',()=>{if(sTick)return;sTick=true;requestAnimationFrame(
   if(bg){const r=bg.parentElement.getBoundingClientRect();bg.style.transform=`translateY(${Math.min(90,Math.max(0,-r.top*.22))}px) scale(1.2)`}
   lastY=y;
 })},{passive:true});
+
+/* pointer parallax — the liquid field leans gently toward the cursor
+   (fine pointers only; damped by .aura's transform transition) */
+if(matchMedia('(pointer:fine)').matches&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const aura=document.querySelector('.aura');let pTick=false;
+  addEventListener('pointermove',e=>{if(pTick)return;pTick=true;requestAnimationFrame(()=>{
+    pTick=false;aura.style.transform=`translate3d(${(e.clientX/innerWidth-.5)*22}px,${(e.clientY/innerHeight-.5)*14}px,0)`})},{passive:true});
+}
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;render()});
 window.addEventListener('appinstalled',()=>{deferredInstall=null;render()});
