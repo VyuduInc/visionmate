@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F6F1F7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="db.js"></script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="Visionmate — share the home, the work and the dreams you're building toward. Meet someone whose future lines up with yours."><meta property="og:title" content="Visionmate"><meta property="og:description" content="Share your vision. Meet someone who sees it too."><meta property="og:type" content="website"><meta property="og:image" content="icon-512.png"><meta name="twitter:card" content="summary"><meta name="theme-color" content="#F6F1F7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="db.js"></script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Visionmate Prototype</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,6 +46,7 @@ p{margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2.5px solid var(--interest);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 .wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;gap:20px;min-height:60px}
@@ -584,7 +585,7 @@ h1 em{font-style:italic}
 </div></header>
 <main class="wrap" id="app"></main>
 <div id="modal" hidden></div>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <input type="file" id="file" accept="image/*" hidden>
 
 <script>
@@ -825,7 +826,7 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.me)S=seed();else applyStand(S);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(VM.db&&VM.db.enabled)VM.db.push(S)}
-const ui={fmoney:'any',fgoals:'any',filter:'all',show:'everyone',boardCat:'all',ptab:'vision',shot:0,newPin:null,typing:null};
+const ui={fmoney:'any',fgoals:'any',fage:'any',filter:'all',show:'everyone',boardCat:'all',ptab:'vision',shot:0,newPin:null,typing:null};
 const person=id=>S.people.find(p=>p.id===id);
 const app=document.getElementById('app');
 
@@ -836,7 +837,7 @@ function renderNav(route){
   const base=route.split('-')[0];
   const map={p:'discover',chat:'messages',preview:'profile'};
   const cur=map[base]||base;
-  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
+  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(deferredInstall?'<a href="#" data-act="install">Install app</a>':'')+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
 }
 
 /* ---------- views ---------- */
@@ -845,13 +846,14 @@ function vDiscover(){
   if(ui.filter!=='all')list=list.filter(p=>p.pins.some(x=>x.cat===ui.filter));
   if(ui.fmoney!=='any')list=list.filter(p=>p.money===ui.fmoney);
   if(ui.fgoals!=='any')list=list.filter(p=>p.goals===ui.fgoals);
+  if(ui.fage!=='any'){const [lo,hi]=ui.fage.split('-');list=list.filter(p=>p.age>=+lo&&(!hi||p.age<=+hi))}
   return `<div class="banner"><b>Clickable prototype.</b> Everyone here is a sample person and every photo is an illustration. Changes stay in this browser only.</div>
   <div class="head"><div><span class="eyebrow">Discover</span><h1>Futures that <em>align with yours</em></h1><p>Every board is someone's someday. Open one to see their timelines and their home, then subscribe with Support or Interest.</p></div>
   <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
    <div class="seg" role="group" aria-label="Show me">${[['everyone','Everyone'],['women','Women'],['men','Men']].map(([k,l])=>`<button data-act="show" data-v="${k}" class="${ui.show===k?'on':''}">${l}</button>`).join('')}</div>
   </div></div>
   <div class="chips" style="margin-bottom:10px">${[['all','All boards'],['home','Home'],['career','Career'],['dreams','Dreams']].map(([k,l])=>`<button class="chip ${ui.filter===k?'on':''}" data-act="filter" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="fsel"><select id="f-money" data-filt="fmoney" aria-label="Money">${[['any','Money: any']].concat(Object.entries(MONEY).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fmoney===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-goals" data-filt="fgoals" aria-label="Goals">${[['any','Goals: any']].concat(Object.entries(GOALS).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fgoals===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="fsel"><select id="f-age" data-filt="fage" aria-label="Age range">${[['any','Age: any'],['18-29','18–29'],['30-39','30–39'],['40-49','40–49'],['50-','50+']].map(([k,l])=>`<option value="${k}" ${ui.fage===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-money" data-filt="fmoney" aria-label="Money">${[['any','Money: any']].concat(Object.entries(MONEY).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fmoney===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-goals" data-filt="fgoals" aria-label="Goals">${[['any','Goals: any']].concat(Object.entries(GOALS).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fgoals===k?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="grid">${list.map(p=>{const imgs=p.pins.filter(x=>x.img).slice(0,3);const mine=S.mySubs[p.id];
    return pcard(p,mine);}).join('')||'<p class="empty">No boards match these filters.</p>'}</div>`;
 }
@@ -1100,7 +1102,16 @@ function vHome(){
      <div class="row3">${picks.map(p=>pcard(p,null)).join('')}</div></section>
    </div>
    <div style="display:flex;flex-direction:column;gap:22px;min-width:0">
-    <section class="panel"><h2>Your board</h2><div class="meter"><i style="width:${pct}%"></i></div><p style="color:var(--muted);font-size:.88rem">${pct===100?'Your board is complete and showing in Discover.':`${pct}% ready. Finish your profile to show up in Discover.`}</p>
+    <section class="panel"><h2>Your board</h2><div class="meter"><i style="width:${pct}%"></i></div><p style="color:var(--muted);font-size:.88rem">${pct===100?'Your board is complete and showing in Discover.':`${pct}% ready. Finish these to show up in Discover:`}</p>
+     <ul style="list-style:none;margin:10px 0 14px;padding:0;display:flex;flex-direction:column;gap:7px;font-size:.88rem">${[
+      [m.headshots.length>=2,`${Math.min(m.headshots.length,2)}/2 headshots`,'#profile'],
+      [m.living.filter(x=>x.status!=='review').length>=2,`${Math.min(m.living.filter(x=>x.status!=='review').length,2)}/2 room photos${m.living.some(x=>x.status==='review')?' (1 in review)':''}`,'#profile'],
+      [S.myPins.length>=5,`${Math.min(S.myPins.length,5)}/5 pins`,'#board'],
+      [S.myTimeline.best.length>=2,`${Math.min(S.myTimeline.best.length,2)}/2 best-case milestones`,'#timeline'],
+      [S.myTimeline.worst.length>=2,`${Math.min(S.myTimeline.worst.length,2)}/2 worst-case milestones`,'#timeline'],
+      [m.bio.length>40,m.bio.length>40?'Bio written':'Write your bio (40+ characters)','#profile'],
+      [!!(m.money&&m.goals),m.money&&m.goals?'Badges picked':'Pick your money & goals badges','#profile'],
+     ].map(([ok,label,href])=>`<li style="display:flex;align-items:center;gap:8px;color:${ok?'var(--ink)':'var(--muted)'}"><span style="width:16px;text-align:center;color:${ok?'var(--best)':'var(--line)'}">${ok?'✓':'·'}</span>${ok?label:`<a href="${href}" style="color:inherit;text-decoration:underline dotted">${label}</a>`}</li>`).join('')}</ul>
      <div style="display:flex;gap:8px;flex-wrap:wrap">${seal(m)}${m.goals&&m.showGoals!==false?`<span class="sb goals"><span class="k">Goals</span>${GOALS[m.goals][0]}</span>`:''}</div>
      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="#board">Edit board</a><a class="btn sm" href="#timeline">Edit timelines</a><a class="btn sm" href="#profile">Edit badges</a></div></section>
     <section class="panel"><h2>Your next milestone</h2>${(()=>{const b=S.myTimeline.best[0];return b?`<div><div class="eyebrow" style="color:var(--best)">${esc(b.w)}</div><h3>${esc(b.t)}</h3>${b.n?`<p style="color:var(--muted);font-size:.88rem">${esc(b.n)}</p>`:''}</div>`:'<p class="empty">Add a milestone to your best-case timeline.</p>'})()}<a class="btn sm" href="#timeline" style="align-self:flex-start">Open timelines</a></section>
@@ -1148,15 +1159,20 @@ function render(){
   const b=document.getElementById('bubbles');if(b)b.scrollTop=b.scrollHeight;
 }
 window.addEventListener('hashchange',render);
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;render()});
+window.addEventListener('appinstalled',()=>{deferredInstall=null;render()});
 const go=h=>{if(location.hash==='#'+h)render();else location.hash=h};
 
 /* ---------- toast + modal ---------- */
 let tt;
 function toast(t){const el=document.getElementById('toast');el.textContent=t;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,2600)}
 const modal=document.getElementById('modal');
-function openModal(html){modal.innerHTML=`<div class="scrim" data-act="closebg"><div class="dialog" role="dialog" aria-modal="true">${html}</div></div>`;modal.hidden=false;const f=modal.querySelector('input,textarea');if(f)f.focus()}
-function closeModal(){modal.hidden=true;modal.innerHTML=''}
+let lastFocus=null;
+function openModal(html){lastFocus=document.activeElement;modal.innerHTML=`<div class="scrim" data-act="closebg"><div class="dialog" role="dialog" aria-modal="true">${html}</div></div>`;modal.hidden=false;const f=modal.querySelector('input,textarea,button');if(f)f.focus()}
+function closeModal(){modal.hidden=true;modal.innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal()});
+modal.addEventListener('keydown',e=>{if(e.key!=='Tab'||modal.hidden)return;const els=[...modal.querySelectorAll('button,input,textarea,select,a[href]')].filter(x=>!x.disabled&&x.offsetParent);if(!els.length)return;const i=els.indexOf(document.activeElement);if(e.shiftKey&&i<=0){els.at(-1).focus();e.preventDefault()}else if(!e.shiftKey&&i===els.length-1){els[0].focus();e.preventDefault()}});
 
 const PIN_SCENES=['house','farmhouse','cabin','loft','kitchen','living','garden','office','workshop','studio','cafe','bakery','mountains','beach','sail','plane','city','family','dog','rings','grad','books'];
 function pinModal(){
@@ -1234,6 +1250,7 @@ document.addEventListener('click',e=>{
    case 'authback':ui.auth.stage='email';render();break;
    case 'authdemo':ui.demo=true;render();break;
    case 'signout':e.preventDefault();VM.db.signOut();break;
+   case 'install':e.preventDefault();if(deferredInstall){deferredInstall.prompt();deferredInstall=null;render()}break;
    case 'oauth':{e.preventDefault();if(VM.db&&VM.db.enabled){VM.db.signInOAuth(v);break}const o=ui.ob;if(o){obSync();if(o.step<3)o.step++;render()}break}
    case 'close':closeModal();break;
    case 'addpin':ui.newPin={type:'photo',cat:ui.boardCat==='all'?'home':ui.boardCat,img:{s:'house'},title:'',note:'',r:1.2};pinModal();break;
