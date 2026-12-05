@@ -94,6 +94,12 @@ the demo account is a super so the console is fully clickable.
 `db.js` translates between the app's `S` state object and Postgres on every `save()` (debounced write-through) and at boot:
 
 - `S.me` ↔ `profiles` row; `S.myPins` ↔ `pins`; `S.myTimeline` ↔ `timeline_entries`; `headshots`/`living` ↔ `photos`
+- `me.clauses` + `me.clauseNote` ↔ `profiles.clauses` jsonb (`note` key carries the free text);
+  `me.showClauses` ↔ `show_clauses`. Clause levels: `talk` | `sessions` | `ladder` per stage
+  (`dating`/`engaged`/`marriage`); `fidelity`: `zero` | `repair` | `casebycase`. The clause block
+  renders on the public board (with match lines against the viewer's own pledges) plus a seal on
+  cards — a commitment signal that can't be quietly dropped, since it's on display. Clauses are
+  pledges of effort, never obligations — the feature explicitly does not apply to abuse.
 - `S.mySubs` + `S.subNotes` ↔ `subscriptions` (subscriber side); `S.subscribers` ← `subscriptions` (owner side)
 - `S.passed` ↔ `passes`; `S.chats` + `S._convs` ↔ `conversations` + `messages`
 - `S.people` ← `discoverable_profiles` + related pins/timeline/approved photos

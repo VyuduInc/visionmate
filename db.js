@@ -65,6 +65,9 @@ VM.db = (() => {
     money: p.money_badge, detail: p.money_details || [], moneyNote: p.money_note || "",
     goals: p.goals_badge, goalsNote: p.goals_note || "",
     showMoney: p.show_money, showGoals: p.show_goals,
+    clauses: (({ note, ...rest }) => rest)(p.clauses || {}),
+    clauseNote: (p.clauses || {}).note || "",
+    showClauses: p.show_clauses !== false,
     pins: (pins || []).sort((a, b) => a.position - b.position).map(rowToPin),
     timeline: { best: (tl || []).filter(t => t.track === "best"), worst: (tl || []).filter(t => t.track === "worst") },
     support: support || 0, interest: interest || 0, reply: "",
@@ -244,6 +247,8 @@ VM.db = (() => {
       goals_badge: m.goals, goals_note: m.goalsNote,
       show_money: m.showMoney !== false, show_goals: m.showGoals !== false,
       prompts: m.prompts || [], music: m.music || null,
+      clauses: m.clauses && Object.keys(m.clauses).some(k => m.clauses[k]) ? { ...m.clauses, note: m.clauseNote || null } : null,
+      show_clauses: m.showClauses !== false,
     });
 
     // my board content: replace-all (nothing references these rows)

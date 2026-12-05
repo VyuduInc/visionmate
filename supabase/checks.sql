@@ -193,4 +193,48 @@ update public.profiles set banned=false, ban_reason=null where id='55555555-5555
 update public.profiles set suspended_until=null where id='33333333-3333-4333-8333-333333333333';
 reset role;
 
+-- ---------- commitment clauses ----------
+do $$
+declare
+  c jsonb; n int;
+begin
+  -- seeded clauses round-trip
+  select clauses into c from public.profiles where id='11111111-1111-4111-8111-111111111111';
+  if c is null or c->>'marriage' <> 'ladder' or c->>'fidelity' <> 'zero' then
+    raise exception 'seeded clauses missing or wrong: %', c;
+  end if;
+  -- clause levels are one of the defined pledges
+  select count(*) into n from public.profiles
+   where clauses is not null and exists (
+     select 1 from jsonb_each_text(clauses) e
+      where e.key in ('dating','engaged','marriage')
+        and e.value not in ('talk','sessions','ladder'));
+  if n <> 0 then raise exception '% profiles have invalid clause levels', n; end if;
+  select count(*) into n from public.profiles
+   where clauses ? 'fidelity' and clauses->>'fidelity' not in ('zero','repair','casebycase');
+  if n <> 0 then raise exception '% profiles have invalid fidelity stance', n; end if;
+end $$;
+
+-- owner can update their own clauses; non-owner cannot
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '55555555-5555-4555-8555-555555555555'::uuid $$;
+set role authenticated;
+update public.profiles set clauses='{"dating":"talk","fidelity":"repair"}' where id='55555555-5555-4555-8555-555555555555';
+do $$
+declare c jsonb;
+begin
+  select clauses into c from public.profiles where id='55555555-5555-4555-8555-555555555555';
+  if c->>'dating' <> 'talk' then raise exception 'owner could not update clauses'; end if;
+end $$;
+do $$
+begin
+  update public.profiles set clauses='{"fidelity":"zero"}' where id='11111111-1111-4111-8111-111111111111';
+  raise exception 'non-owner was able to edit clauses';
+exception when insufficient_privilege or raise_exception then null;
+end $$;
+reset role;
+
+-- restore elena's seed state
+update public.profiles set clauses=null where id='55555555-5555-4555-8555-555555555555';
+
 select 'all checks passed' as result;
