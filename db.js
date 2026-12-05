@@ -15,30 +15,52 @@ VM.db = (() => {
   let sb = null, user = null, pushTimer = null, msgPoller = null;
   const synced = { msgs: {} };   // personId -> count of my messages already in DB
 
-  const photoToSpec = (p) => {
-    if (p.meta && Object.keys(p.meta).length) return p.meta;         // art descriptor
+  // A photo row -> renderable spec. Descriptors pass through; real files become
+  // URLs — public for headshots, time-limited signed URL for the private
+  // `living` bucket (refreshed on every load, gated by storage RLS).
+  const resolvePhoto = async (p) => {
+    const cap = p.caption || "", status = p.status === "approved" ? "ok" : "review";
+    if (p.meta && Object.keys(p.meta).length) return { ...p.meta, cap, status };
     if (!p.storage_path) return null;
     if (p.storage_path.startsWith("art:")) {
-      try { return JSON.parse(p.storage_path.slice(4)); } catch (e) { return null; }
+      try { return { ...JSON.parse(p.storage_path.slice(4)), cap, status }; }
+      catch (e) { return null; }
     }
     const bucket = p.kind === "headshot" ? "headshots" : "living";
-    const { data } = sb.storage.from(bucket).getPublicUrl(p.storage_path);
-    return data && data.publicUrl ? { src: data.publicUrl, alt: p.caption || "" } : null;
+    let url = null;
+    if (bucket === "headshots") {
+      url = sb.storage.from(bucket).getPublicUrl(p.storage_path).data?.publicUrl;
+    } else {
+      const { data } = await sb.storage.from(bucket).createSignedUrl(p.storage_path, 86400);
+      url = data && data.signedUrl;
+    }
+    return url ? { src: url, path: p.storage_path, alt: cap, cap, status } : null;
+  };
+
+  const photosToSpecs = async (rows) =>
+    (await Promise.all((rows || []).map(async r =>
+      ({ spec: await resolvePhoto(r), kind: r.kind, position: r.position, owner_id: r.owner_id })
+    ))).filter(x => x.spec);
+
+  const pinImg = (r) => {
+    if (r.kind !== "photo") return null;
+    if (Object.keys(r.meta || {}).length) return r.meta;
+    if (r.image_path) return { src: sb.storage.from("pins").getPublicUrl(r.image_path).data?.publicUrl, path: r.image_path };
+    return { s: "house" };
   };
 
   const rowToPin = (r) => ({
-    id: r.id, cat: r.category,
-    img: r.kind === "photo" ? (Object.keys(r.meta || {}).length ? r.meta : { s: "house" }) : null,
+    id: r.id, cat: r.category, img: pinImg(r),
     title: r.title, note: r.note || "", r: r.aspect || 1,
   });
 
-  const profileToPerson = (p, pins, tl, photos, support, interest) => ({
+  const profileToPerson = (p, pins, tl, photoSpecs, support, interest) => ({
     id: p.id, name: p.name, age: p.age, city: p.city || "", gender: p.gender || "",
     seeking: p.seeking ? p.seeking[0].toUpperCase() + p.seeking.slice(1) : "Everyone",
     headline: p.headline || "", bio: p.bio || "",
-    headshots: photos.filter(x => x.kind === "headshot").sort((a, b) => a.position - b.position).map(photoToSpec).filter(Boolean),
-    living: photos.filter(x => x.kind === "living").sort((a, b) => a.position - b.position)
-      .map(x => ({ ...(photoToSpec(x) || {}), cap: x.caption || "", status: x.status === "approved" ? "ok" : x.status })),
+    headshots: photoSpecs.filter(x => x.kind === "headshot").sort((a, b) => a.position - b.position).map(x => x.spec),
+    living: photoSpecs.filter(x => x.kind === "living").sort((a, b) => a.position - b.position)
+      .map(x => ({ ...x.spec, cap: x.spec.cap || "", status: x.spec.status })),
     prompts: p.prompts || [], music: p.music,
     money: p.money_badge, detail: p.money_details || [], moneyNote: p.money_note || "",
     goals: p.goals_badge, goalsNote: p.goals_note || "",
@@ -50,12 +72,13 @@ VM.db = (() => {
 
   const specToPhotoRow = (spec, kind, i) => {
     const cap = spec.cap || "";
-    const clean = { ...spec }; delete clean.cap; delete clean.status;
+    const clean = { ...spec }; delete clean.cap; delete clean.status; delete clean.path;
+    const stored = spec.path || (spec.src && spec.src.startsWith("data:") ? null : spec.src);
     return {
       kind, position: i, caption: cap,
       status: kind === "headshot" ? "approved" : (spec.status === "ok" ? "approved" : "pending"),
-      storage_path: spec.src || "art:" + JSON.stringify(clean),
-      meta: spec.src ? {} : clean,
+      storage_path: stored || "art:" + JSON.stringify(clean),
+      meta: stored ? {} : clean,
     };
   };
 
@@ -78,7 +101,27 @@ VM.db = (() => {
     if (error) return error.message;
     user = data.user; return null;
   }
+  async function signInPassword(email, password) {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return error.message;
+    user = data.user; return null;
+  }
+  async function signInOAuth(provider) {
+    await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+  }
   async function signOut() { await sb.auth.signOut(); user = null; location.hash = ""; location.reload(); }
+
+  /* ---------- photo upload ---------- */
+  async function uploadPhoto(blob, kind) {
+    const path = `${user.id}/${Date.now()}.jpg`;
+    const bucket = kind === "headshot" ? "headshots" : kind === "living" ? "living" : "pins";
+    const { error } = await sb.storage.from(bucket).upload(path, blob, { contentType: "image/jpeg" });
+    if (error) return { error: error.message };
+    let url;
+    if (bucket === "living") url = (await sb.storage.from(bucket).createSignedUrl(path, 86400)).data?.signedUrl;
+    else url = sb.storage.from(bucket).getPublicUrl(path).data?.publicUrl;
+    return { path, url };
+  }
 
   /* ---------- pull ---------- */
   async function loadInto(S) {
@@ -101,7 +144,7 @@ VM.db = (() => {
       sb.from("timeline_entries").select("*").eq("owner_id", uid),
       sb.from("photos").select("*").eq("owner_id", uid),
     ]);
-    const myp = profileToPerson(me, myPins.data, myTl.data, myPhotos.data, 0, 0);
+    const myp = profileToPerson(me, myPins.data, myTl.data, await photosToSpecs(myPhotos.data), 0, 0);
     Object.assign(S.me, myp);
     S.myPins = myp.pins;
     S.myTimeline = myp.timeline;
@@ -109,7 +152,7 @@ VM.db = (() => {
     // people: discoverable boards minus me
     const { data: peopleRows } = await sb.from("discoverable_profiles").select("*").neq("id", uid);
     const ids = (peopleRows || []).map(p => p.id);
-    let related = { pins: [], tl: [], photos: [], sup: {}, intr: {} };
+    let related = { pins: [], tl: [], photoSpecs: [], sup: {} };
     if (ids.length) {
       const [pins, tl, photos, sups] = await Promise.all([
         sb.from("pins").select("*").in("owner_id", ids),
@@ -118,14 +161,15 @@ VM.db = (() => {
         sb.from("subscriptions").select("owner_id,type").in("owner_id", ids).eq("type", "support"),
       ]);
       (sups.data || []).forEach(s => { related.sup[s.owner_id] = (related.sup[s.owner_id] || 0) + 1; });
-      related = { pins: pins.data, tl: tl.data, photos: photos.data, sup: related.sup, intr: {} };
+      const specs = await photosToSpecs(photos.data);
+      related = { pins: pins.data, tl: tl.data, photoSpecs: specs, sup: related.sup };
     }
     S.people = (peopleRows || []).map(p => profileToPerson(
       p,
       related.pins.filter(x => x.owner_id === p.id),
       related.tl.filter(x => x.owner_id === p.id),
-      related.photos.filter(x => x.owner_id === p.id),
-      related.sup[p.id], related.intr[p.id]
+      related.photoSpecs.filter(x => x.owner_id === p.id),
+      related.sup[p.id], 0
     ));
 
     // my outgoing subs + incoming subscriber list
@@ -145,11 +189,12 @@ VM.db = (() => {
         sb.from("timeline_entries").select("*").in("owner_id", missing),
         sb.from("photos").select("*").in("owner_id", missing).eq("status", "approved"),
       ]);
+      const especs = await photosToSpecs(eph.data);
       (extra || []).forEach(p => S.people.push(profileToPerson(
         p,
         (ep.data || []).filter(x => x.owner_id === p.id),
         (et.data || []).filter(x => x.owner_id === p.id),
-        (eph.data || []).filter(x => x.owner_id === p.id), 0, 0)));
+        especs.filter(x => x.owner_id === p.id), 0, 0)));
     }
 
     S.passed = (passesRes.data || []).map(r => ({ id: r.passed_id, type: "interest", note: "", when: "" }));
@@ -204,7 +249,8 @@ VM.db = (() => {
     if (S.myPins.length) await sb.from("pins").insert(S.myPins.map((p, i) => ({
       owner_id: uid, category: p.cat, kind: p.img ? "photo" : "note",
       title: p.title, note: p.note || null, aspect: p.r || 1, position: i,
-      image_path: p.img && p.img.src ? p.img.src : null, meta: p.img && !p.img.src ? p.img : {},
+      image_path: p.img ? (p.img.path || (p.img.src && !p.img.src.startsWith("data:") ? p.img.src : null)) : null,
+      meta: p.img && !p.img.src && !p.img.path ? p.img : {},
     })));
     const tlRows = ["best", "worst"].flatMap(track =>
       (S.myTimeline[track] || []).map((t, i) => ({
@@ -263,7 +309,42 @@ VM.db = (() => {
     }
   }
 
-  /* ---------- chat poll (live mode only) ---------- */
+  /* ---------- realtime chat (falls back to polling) ---------- */
+  function incomingMsg(S, personId, m, render) {
+    const list = S.chats[personId] || (S.chats[personId] = []);
+    list.push({ f: "them", x: m.body });
+    if ((location.hash || "") === `#chat-${personId}`) {
+      render(); document.getElementById("composer")?.focus();
+    } else if (typeof toast === "function") {
+      const p = typeof person === "function" ? person(personId) : null;
+      toast(`New message from ${p ? p.name : "someone"}`);
+    }
+  }
+
+  function startRealtime(S, render) {
+    if (!enabled || !user) return;
+    sb.channel("vm-messages")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
+        const m = payload.new;
+        if (m.sender_id === user.id) return;  // mine is already local
+        const convs = S._convs || (S._convs = {});
+        const personId = Object.keys(convs).find(k => convs[k] === m.conversation_id);
+        if (personId) return incomingMsg(S, personId, m, render);
+        // brand-new conversation (someone just accepted us) — resolve lazily
+        sb.from("conversations").select("*").eq("id", m.conversation_id).maybeSingle()
+          .then(({ data: c }) => {
+            if (!c) return;
+            const other = c.owner_id === user.id ? c.member_id : c.owner_id;
+            convs[other] = c.id;
+            incomingMsg(S, other, m, render);
+          });
+      })
+      .subscribe(status => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") startMsgPoll(S, render);
+      });
+  }
+
+  /* ---------- chat poll (fallback when realtime is unavailable) ---------- */
   function startMsgPoll(S, render) {
     if (!enabled || msgPoller) return;
     msgPoller = setInterval(async () => {
@@ -285,5 +366,5 @@ VM.db = (() => {
     }, 4000);
   }
 
-  return { enabled, boot, needsAuth, sendCode, verifyCode, signOut, loadInto, push, syncNow, startMsgPoll, get user() { return user; } };
+  return { enabled, boot, needsAuth, sendCode, verifyCode, signInPassword, signInOAuth, signOut, loadInto, push, syncNow, uploadPhoto, startRealtime, startMsgPoll, get user() { return user; } };
 })();

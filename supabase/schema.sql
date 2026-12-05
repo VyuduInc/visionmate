@@ -262,3 +262,10 @@ create policy "living read gated"    on storage.objects for select to authentica
     public.first_folder_uuid(name) = auth.uid()
     or public.is_accepted(public.first_folder_uuid(name), auth.uid())
   ));
+
+-- ---------- realtime ----------
+-- Chat messages stream to open threads. (No-op outside Supabase.)
+do $$ begin
+  alter publication supabase_realtime add table public.messages;
+exception when undefined_object then null;
+end $$;
