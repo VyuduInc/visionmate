@@ -1,0 +1,15 @@
+{
+  "name": "Visionmate",
+  "short_name": "Visionmate",
+  "description": "Pinboard-style dating: profiles, pins, and honest signals.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F1F7",
+  "theme_color": "#F6F1F7",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
