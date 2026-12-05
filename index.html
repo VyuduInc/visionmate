@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="Visionmate — share the home, the work and the dreams you're building toward. Meet someone whose future lines up with yours."><meta property="og:title" content="Visionmate"><meta property="og:description" content="Share your vision. Meet someone who sees it too."><meta property="og:type" content="website"><meta property="og:image" content="icon-512.png"><meta name="twitter:card" content="summary"><meta name="theme-color" content="#F6F1F7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="db.js"></script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="Visionmate — share the home, the work and the dreams you're building toward. Meet someone whose future lines up with yours."><meta property="og:title" content="Visionmate"><meta property="og:description" content="Share your vision. Meet someone who sees it too."><meta property="og:type" content="website"><meta property="og:image" content="og.png"><meta name="twitter:image" content="og.png"><meta name="twitter:card" content="summary"><meta name="theme-color" content="#F6F1F7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png"><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="db.js"></script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Visionmate Prototype</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -716,7 +716,7 @@ const SC={
 function art(spec,alt){
   if(!spec)return '';
   const a=esc(alt||spec.alt||'');
-  if(spec.src)return `<img class="art" src="${spec.src}" alt="${a}">`;
+  if(spec.src)return `<img class="art" src="${esc(spec.src)}" alt="${a}">`;
   return `<svg class="art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${a}">${SC[spec.s](spec)}</svg>`;
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -919,7 +919,8 @@ function renderNav(route){
   const base=route.split('-')[0];
   const map={p:'discover',chat:'messages',preview:'profile'};
   const cur=map[base]||base;
-  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(deferredInstall?'<a href="#" data-act="install">Install app</a>':'')+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
+  const isDark=document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(deferredInstall?'<a href="#" data-act="install">Install app</a>':'')+`<a href="#" data-act="theme" aria-label="Switch to ${isDark?'light':'dark'} mode" title="${isDark?'Light':'Dark'} mode">${isDark?'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 .8v1.6M7 11.6v1.6M.8 7h1.6M11.6 7h1.6M2.6 2.6l1.1 1.1M10.3 10.3l1.1 1.1M2.6 11.4l1.1-1.1M10.3 3.7l1.1-1.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>':'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M9.4 1.2A5.6 5.6 0 1 0 12.8 9.6 4.4 4.4 0 0 1 9.4 1.2Z" fill="currentColor"/></svg>'}</a>`+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
 }
 
 /* ---------- views ---------- */
@@ -945,7 +946,7 @@ function pcard(p,mine,cls=''){const imgs=p.pins.filter(x=>x.img).slice(0,3);cons
    <div class="top-row"><span>${seal(p,true)}</span>${mine?`<span class="gchip">${mine==='support'?'Supporting':'Interested'}</span>`:`<span class="gchip">${p.pins.length} pins</span>`}</div>
    <div class="info"><div><div class="nm">${esc(p.name)}, ${p.age}</div><div class="ct">${esc(p.city)}${g?` · ${g[0]}`:''}</div></div><p class="hl2">${esc(p.headline)}</p><div class="thumbs">${imgs.map(x=>`<span>${art(x.img,x.title)}</span>`).join('')}</div></div></a>`}
 function pinsHTML(pins,editable){
-  return pins.map(x=>x.img?`<div class="pin">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="img" style="aspect-ratio:1/${x.r||1}">${art(x.img,x.title)}</div><div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><h3>${esc(x.title)}</h3>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`
+  return pins.map(x=>x.img?`<div class="pin">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="img" style="aspect-ratio:1/${+x.r||1}">${art(x.img,x.title)}</div><div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><h3>${esc(x.title)}</h3>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`
    :`<div class="pin note">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><blockquote>${esc(x.title)}</blockquote>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`).join('');
 }
 function timelineHTML(tl,editable){
@@ -1244,6 +1245,9 @@ window.addEventListener('hashchange',render);
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;render()});
 window.addEventListener('appinstalled',()=>{deferredInstall=null;render()});
+window.addEventListener('offline',()=>toast("You're offline — changes stay on this device"));
+window.addEventListener('online',()=>toast('Back online'));
+{const t=localStorage.getItem('vm-theme');if(t){document.documentElement.dataset.theme=t;document.querySelector('meta[name=theme-color]').content=t==='dark'?'#130F18':'#F6F1F7'}}
 const go=h=>{if(location.hash==='#'+h)render();else location.hash=h};
 
 /* ---------- toast + modal ---------- */
@@ -1333,6 +1337,7 @@ document.addEventListener('click',e=>{
    case 'authdemo':ui.demo=true;render();break;
    case 'signout':e.preventDefault();VM.db.signOut();break;
    case 'install':e.preventDefault();if(deferredInstall){deferredInstall.prompt();deferredInstall=null;render()}break;
+   case 'theme':e.preventDefault();{const dk=document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);const t=dk?'light':'dark';document.documentElement.dataset.theme=t;localStorage.setItem('vm-theme',t);document.querySelector('meta[name=theme-color]').content=t==='dark'?'#130F18':'#F6F1F7';render()}break;
    case 'oauth':{e.preventDefault();if(VM.db&&VM.db.enabled){VM.db.signInOAuth(v);break}const o=ui.ob;if(o){obSync();if(o.step<3)o.step++;render()}break}
    case 'close':closeModal();break;
    case 'addpin':ui.newPin={type:'photo',cat:ui.boardCat==='all'?'home':ui.boardCat,img:{s:'house'},title:'',note:'',r:1.2};pinModal();break;

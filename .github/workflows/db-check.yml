@@ -35,6 +35,9 @@ jobs:
           PY
           node --check /tmp/inline.js
 
+      - name: Static checks (manifest, sw.js, refs, secrets)
+        run: node scripts/check-static.mjs
+
       - name: Apply schema + seed + checks
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/test-stubs.sql
