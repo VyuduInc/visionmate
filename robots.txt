@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vyuduinc.github.io/visionmate/sitemap.xml

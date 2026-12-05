@@ -70,4 +70,38 @@ insert into public.messages(conversation_id,sender_id,body)
   where owner_id=auth.uid() and member_id='99999999-9999-4999-8999-999999999999';
 reset role;
 
+-- blocks + reports: file as yourself, invisible to everyone else
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '99999999-9999-4999-8999-999999999999'::uuid $$;
+set role authenticated;
+insert into public.blocks(blocker_id,blocked_id)
+  values (auth.uid(),'22222222-2222-4222-8222-222222222222')
+  on conflict (blocker_id,blocked_id) do nothing;
+insert into public.reports(reporter_id,reported_id,reason,note)
+  select auth.uid(),'22222222-2222-4222-8222-222222222222','spam','check'
+  where not exists (select 1 from public.reports
+    where reporter_id=auth.uid() and reported_id='22222222-2222-4222-8222-222222222222' and reason='spam');
+do $$
+declare n int;
+begin
+  select count(*) into n from public.blocks;
+  if n <> 1 then raise exception 'blocker should see exactly 1 block row, got %', n; end if;
+  select count(*) into n from public.reports;
+  if n <> 1 then raise exception 'reporter should see exactly 1 report row, got %', n; end if;
+end $$;
+reset role;
+-- a different user sees none of them
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '11111111-1111-4111-8111-111111111111'::uuid $$;
+set role authenticated;
+do $$
+declare n int;
+begin
+  select count(*) into n from public.blocks;
+  if n <> 0 then raise exception 'other user should see 0 block rows, got %', n; end if;
+  select count(*) into n from public.reports;
+  if n <> 0 then raise exception 'other user should see 0 report rows, got %', n; end if;
+end $$;
+reset role;
+
 select 'all checks passed' as result;
