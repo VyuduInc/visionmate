@@ -263,6 +263,12 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:.84rem;font-weight:
 .slot.add{border:2px dashed var(--line);background:transparent;display:grid;place-items:center;color:var(--muted);font-weight:600;font-size:.82rem;text-align:center;cursor:pointer;padding:6px}
 .slot.add:hover{border-color:var(--muted);color:var(--ink)}
 .slot .cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:.74rem;padding:14px 8px 6px}
+.slot button.cap{border:0;width:100%;text-align:left;font:inherit;font-size:.74rem;cursor:pointer}
+.slot .rep{position:absolute;bottom:34px;right:6px;background:rgba(20,18,27,.7);color:#fff;border:0;border-radius:999px;width:26px;height:26px;display:grid;place-items:center}
+.slot .mkcov{position:absolute;bottom:6px;left:6px;background:rgba(20,18,27,.7);color:#FFD97A;border:0;border-radius:999px;width:26px;height:26px;display:grid;place-items:center;font-size:.8rem}
+.pin .del.ed2{top:44px}
+.steps .x2{right:36px}
+.prow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .check{display:flex;flex-direction:column;gap:8px}
 .check div{display:flex;align-items:center;gap:10px;font-size:.9rem}
@@ -980,13 +986,14 @@ function pcard(p,mine,cls=''){const imgs=p.pins.filter(x=>x.img).slice(0,3);cons
    <div class="top-row"><span>${seal(p,true)}</span>${mine?`<span class="gchip">${mine==='support'?'Supporting':'Interested'}</span>`:`<span class="gchip">${p.pins.length} pins</span>`}</div>
    <div class="info"><div><div class="nm">${esc(p.name)}, ${p.age}</div><div class="ct">${esc(p.city)}${g?` · ${g[0]}`:''}</div></div><p class="hl2">${esc(p.headline)}</p><div class="thumbs">${imgs.map(x=>`<span>${art(x.img,x.title)}</span>`).join('')}</div></div></a>`}
 function pinsHTML(pins,editable){
-  return pins.map(x=>x.img?`<div class="pin">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="img" style="aspect-ratio:1/${+x.r||1}" data-act="zoom" tabindex="0" role="button" aria-label="Enlarge pin">${art(x.img,x.title)}</div><div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><h3>${esc(x.title)}</h3>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`
-   :`<div class="pin note">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><blockquote>${esc(x.title)}</blockquote>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`).join('');
+  return pins.map(x=>x.img?`<div class="pin">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button><button class="del ed2" data-act="editpin" data-id="${x.id}" aria-label="Edit pin">✎</button>`:''}<div class="img" style="aspect-ratio:1/${+x.r||1}" data-act="zoom" tabindex="0" role="button" aria-label="Enlarge pin">${art(x.img,x.title)}</div><div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><h3>${esc(x.title)}</h3>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`
+   :`<div class="pin note">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button><button class="del ed2" data-act="editpin" data-id="${x.id}" aria-label="Edit pin">✎</button>`:''}<div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><blockquote>${esc(x.title)}</blockquote>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`).join('');
 }
 function timelineHTML(tl,editable){
-  const col=(k)=>`<section class="tl ${k}"><div class="tl-h"><span class="dot"></span><div><h2>${k==='best'?'Best case':'Worst case'}</h2><p>${k==='best'?'If things go the way I hope':'If things go wrong, and what I would do about it'}</p></div></div>
-   <ol class="steps">${tl[k].map((s,i)=>`<li>${editable?`<button class="btn ghost sm x" data-act="delstep" data-k="${k}" data-i="${i}" aria-label="Remove">×</button>`:''}<div class="when">${esc(s.w)}</div><div class="t">${esc(s.t)}</div>${s.n?`<div class="nt">${esc(s.n)}</div>`:''}${s.p?`<div class="plan"><b>My plan:</b> ${esc(s.p)}</div>`:''}</li>`).join('')||'<li><div class="nt">No milestones yet.</div></li>'}</ol>
-   ${editable?`<form class="tlform" data-form="step" data-k="${k}"><div class="r"><input type="text" id="w-${k}" name="w" placeholder="2027 or Age 33" required><input type="text" id="t-${k}" name="t" placeholder="${k==='best'?'What happens':'What goes wrong'}" required></div>${k==='worst'?`<input type="text" id="p-${k}" name="p" placeholder="How I would handle it">`:`<input type="text" id="n-${k}" name="n" placeholder="Details (optional)">`}<div><button class="btn dark sm" type="submit">Add milestone</button></div></form>`:''}</section>`;
+  const col=(k)=>{const es=editable&&ui.editStep&&ui.editStep.k===k?ui.editStep:null;
+   return `<section class="tl ${k}"><div class="tl-h"><span class="dot"></span><div><h2>${k==='best'?'Best case':'Worst case'}</h2><p>${k==='best'?'If things go the way I hope':'If things go wrong, and what I would do about it'}</p></div></div>
+   <ol class="steps">${tl[k].map((s,i)=>`<li>${editable?`<button class="btn ghost sm x x2" data-act="editstep" data-k="${k}" data-i="${i}" aria-label="Edit">✎</button><button class="btn ghost sm x" data-act="delstep" data-k="${k}" data-i="${i}" aria-label="Remove">×</button>`:''}<div class="when">${esc(s.w)}</div><div class="t">${esc(s.t)}</div>${s.n?`<div class="nt">${esc(s.n)}</div>`:''}${s.p?`<div class="plan"><b>My plan:</b> ${esc(s.p)}</div>`:''}</li>`).join('')||'<li><div class="nt">No milestones yet.</div></li>'}</ol>
+   ${editable?`<form class="tlform" data-form="step" data-k="${k}"><div class="r"><input type="text" id="w-${k}" name="w" value="${esc(es?es.w:'')}" placeholder="2027 or Age 33" required><input type="text" id="t-${k}" name="t" value="${esc(es?es.t:'')}" placeholder="${k==='best'?'What happens':'What goes wrong'}" required></div>${k==='worst'?`<input type="text" id="p-${k}" name="p" value="${esc(es?es.p||'':'')}" placeholder="How I would handle it">`:`<input type="text" id="n-${k}" name="n" value="${esc(es?es.n||'':'')}" placeholder="Details (optional)">`}<div><button class="btn dark sm" type="submit">${es?'Update milestone':'Add milestone'}</button>${es?`<button type="button" class="btn ghost sm" data-act="cancelstep">Cancel edit</button>`:''}</div></form>`:''}</section>`;};
   return `<div class="tl2">${col('best')}${col('worst')}</div>`;
 }
 
@@ -1045,10 +1052,10 @@ function vProfile(){
   <div class="pe">
    <div style="display:flex;flex-direction:column;gap:22px;min-width:0">
     <section class="panel"><div class="ph2"><h2>Headshots</h2><p>Up to 6. The first one is your cover. Location data is removed on upload.</p></div>
-     <div class="slots">${m.headshots.map((h,i)=>`<div class="slot">${art(h,'Headshot')}<button class="del" data-act="delimg" data-k="headshots" data-i="${i}" aria-label="Remove">×</button>${i===0?'<span class="cap">Cover</span>':''}</div>`).join('')}${m.headshots.length<6?`<button class="slot add" data-act="upload" data-k="headshots">+ Upload headshot</button>`:''}</div></section>
+     <div class="slots">${m.headshots.map((h,i)=>`<div class="slot">${art(h,'Headshot')}<button class="del" data-act="delimg" data-k="headshots" data-i="${i}" aria-label="Remove">×</button><button class="rep" data-act="reimg" data-k="headshots" data-i="${i}" aria-label="Replace photo" title="Replace">↻</button>${i===0?'<span class="cap">Cover</span>':`<button class="mkcov" data-act="mkcover" data-i="${i}" title="Make this your cover photo">★</button>`}</div>`).join('')}${m.headshots.length<6?`<button class="slot add" data-act="upload" data-k="headshots">+ Upload headshot</button>`:''}</div></section>
     <section class="panel"><div class="ph2"><h2>Where I live now</h2><p>Shown only to people you accept.</p></div>
      <div class="rules"><b>Before a room photo goes live</b><span>✓ Location data is removed automatically when you upload.</span><span>✓ Our team reviews every photo, usually within a few hours.</span><span>✕ No outside views of your home, street signs or house numbers.</span></div>
-     <div class="slots wide">${m.living.map((h,i)=>`<div class="slot ${h.status==='review'?'inreview':''}">${art(h,h.cap)}${h.status==='review'?'<span class="status review">In review</span>':h.status==='ok'?'<span class="status ok">Approved</span>':''}<button class="del" data-act="delimg" data-k="living" data-i="${i}" aria-label="Remove">×</button><span class="cap">${esc(h.cap||'')}</span></div>`).join('')}${m.living.length<9?`<button class="slot add" data-act="upload" data-k="living">+ Upload room photo</button>`:''}</div></section>
+     <div class="slots wide">${m.living.map((h,i)=>`<div class="slot ${h.status==='review'?'inreview':''}">${art(h,h.cap)}${h.status==='review'?'<span class="status review">In review</span>':h.status==='ok'?'<span class="status ok">Approved</span>':''}<button class="del" data-act="delimg" data-k="living" data-i="${i}" aria-label="Remove">×</button><button class="rep" data-act="reimg" data-k="living" data-i="${i}" aria-label="Replace photo" title="Replace">↻</button><button class="cap" data-act="editcap" data-i="${i}" title="Edit caption">${esc(h.cap||'Add caption')}</button></div>`).join('')}${m.living.length<9?`<button class="slot add" data-act="upload" data-k="living">+ Upload room photo</button>`:''}</div></section>
    </div>
    <div style="display:flex;flex-direction:column;gap:22px;min-width:0">
     <form class="panel" data-form="profile"><h2>About me</h2>
@@ -1059,6 +1066,10 @@ function vProfile(){
      <label class="f">Headline<input type="text" id="pf-hl" name="headline" value="${esc(m.headline)}"></label>
      <label class="f">Bio<textarea id="pf-bio" name="bio">${esc(m.bio)}</textarea></label>
      <div><button class="btn dark" type="submit">Save profile</button></div></form>
+    <form class="panel" data-form="prompts"><div class="ph2"><h2>In your words</h2><p>Up to 3 prompts shown on your board.</p></div>
+     <datalist id="pq">${PROMPT_BANK.map(q=>`<option value="${esc(q)}">`).join('')}</datalist>
+     ${(m.prompts||[]).map(([q,a],i)=>`<div class="prow"><input type="text" name="q${i}" list="pq" value="${esc(q)}" maxlength="80" placeholder="Pick or write a prompt" aria-label="Prompt"><input type="text" name="a${i}" value="${esc(a)}" maxlength="200" placeholder="Your answer" aria-label="Answer"><button type="button" class="btn ghost sm" data-act="delprompt" data-i="${i}" aria-label="Remove prompt">×</button></div>`).join('')}
+     <div style="display:flex;gap:8px">${(m.prompts||[]).length<3?`<button type="button" class="btn sm" data-act="addprompt">+ Add a prompt</button>`:''}<button class="btn dark" type="submit">Save prompts</button></div></form>
     <form class="panel" data-form="music"><div class="ph2"><h2>Music and videos</h2><p>Paste a link to a public playlist.</p></div>
      <div class="fgrid"><label class="f">Spotify playlist link<input type="text" id="mu-sp" name="sp" value="${esc(m.music?.spotify?.url||'')}" placeholder="https://open.spotify.com/playlist/…"></label><label class="f">Playlist name<input type="text" id="mu-spt" name="spt" value="${esc(m.music?.spotify?.title||'')}" placeholder="Sunday cooking"></label>
      <label class="f">YouTube playlist link<input type="text" id="mu-yt" name="yt" value="${esc(m.music?.youtube?.url||'')}" placeholder="https://www.youtube.com/playlist?list=…"></label><label class="f">Playlist name<input type="text" id="mu-ytt" name="ytt" value="${esc(m.music?.youtube?.title||'')}" placeholder="Videos I love"></label></div>
@@ -1306,36 +1317,37 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)close
 modal.addEventListener('keydown',e=>{if(e.key!=='Tab'||modal.hidden)return;const els=[...modal.querySelectorAll('button,input,textarea,select,a[href]')].filter(x=>!x.disabled&&x.offsetParent);if(!els.length)return;const i=els.indexOf(document.activeElement);if(e.shiftKey&&i<=0){els.at(-1).focus();e.preventDefault()}else if(!e.shiftKey&&i===els.length-1){els[0].focus();e.preventDefault()}});
 
 const PIN_SCENES=['house','farmhouse','cabin','loft','kitchen','living','garden','office','workshop','studio','cafe','bakery','mountains','beach','sail','plane','city','family','dog','rings','grad','books'];
+const PROMPT_BANK=['A perfect Saturday','I am working on','Ask me about','My love language','Non-negotiable','Weekend plans','Proudest moment','I geek out on','Currently reading','Green flags I look for'];
 function pinModal(){
   const n=ui.newPin;
-  openModal(`<h2>Add a pin</h2>
+  openModal(`<h2>${n.editId?'Edit pin':'Add a pin'}</h2>
    <div class="seg" role="group" aria-label="Pin type"><button data-act="ptype" data-v="photo" class="${n.type==='photo'?'on':''}">Photo</button><button data-act="ptype" data-v="note" class="${n.type==='note'?'on':''}">Written note</button></div>
    <label class="f">Category<div class="seg">${Object.entries(CATS).map(([k,l])=>`<button type="button" data-act="pcat" data-v="${k}" class="${n.cat===k?'on':''}">${l}</button>`).join('')}</div></label>
    ${n.type==='photo'?`<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:.84rem;font-weight:600;color:var(--muted)">Photo <span style="font-weight:400">Upload your own, or pick a sample image.</span>
      <div class="swatches"><button data-act="upload" data-k="pin" class="${n.img&&n.img.src?'on':''}" style="display:grid;place-items:center;font-size:.72rem;font-weight:600;color:var(--muted)">${n.img&&n.img.src?art(n.img,''):'Upload'}</button>${PIN_SCENES.map(s=>`<button data-act="pscene" data-v="${s}" class="${n.img&&n.img.s===s?'on':''}" aria-label="${s}">${art({s},'')}</button>`).join('')}</div></div>`:''}
    <label class="f">${n.type==='photo'?'Title':'Your note'}<input type="text" id="np-title" value="${esc(n.title)}" placeholder="${n.type==='photo'?'A house with a wraparound porch':'Make fewer things, make them last.'}"></label>
    <label class="f">${n.type==='photo'?'Why it matters (optional)':'Context (optional)'}<textarea id="np-note" placeholder="A sentence or two">${esc(n.note)}</textarea></label>
-   <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn dark" data-act="savepin">Pin it</button></div>`);
+   <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn dark" data-act="savepin">${n.editId?'Save pin':'Pin it'}</button></div>`);
 }
 function syncPinFields(){const t=document.getElementById('np-title'),no=document.getElementById('np-note');if(t)ui.newPin.title=t.value;if(no)ui.newPin.note=no.value}
 
 function obSync(){if(!ui.ob)return;const o=ui.ob,n=document.getElementById('ob-name'),e=document.getElementById('ob-email'),a=document.getElementById('ob-age'),g=document.getElementById('ob-gender'),s=document.getElementById('ob-seeking');
  if(n)o.name=n.value;if(e)o.email=e.value;if(a)o.age=a.value;if(g)o.gender=g.value;if(s)o.seeking=s.value}
 /* ---------- uploads ---------- */
-let uploadTarget=null;
+let uploadTarget=null,uploadIdx=null;
 const fileIn=document.getElementById('file');
 fileIn.addEventListener('change',()=>{const f=fileIn.files[0];fileIn.value='';if(!f)return;
   const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const max=900,sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
     if(VM.db&&VM.db.enabled){c.toBlob(b=>{VM.db.uploadPhoto(b,uploadTarget).then(({path,url,error})=>{
       if(error){toast('Upload failed: '+error);return}
       if(uploadTarget==='pin'){syncPinFields();ui.newPin.img={src:url,path};ui.newPin.r=+(img.height/img.width).toFixed(2);pinModal()}
-      else if(uploadTarget==='headshots'){S.me.headshots.push({src:url,path});save();render();toast('Headshot added')}
-      else{S.me.living.push({src:url,path,cap:'New photo',status:'review'});save();render();toast('Location data removed. Photo sent for review.')}
+      else if(uploadTarget==='headshots'){const rep=uploadIdx!=null;if(rep)S.me.headshots.splice(uploadIdx,1,{src:url,path});else S.me.headshots.push({src:url,path});uploadIdx=null;save();render();toast(rep?'Photo replaced':'Headshot added')}
+      else{const rep=uploadIdx!=null,old=rep?S.me.living[uploadIdx]:null;if(rep)S.me.living.splice(uploadIdx,1,{src:url,path,cap:old.cap,status:'review'});else S.me.living.push({src:url,path,cap:'New photo',status:'review'});uploadIdx=null;save();render();toast('Location data removed. Photo sent for review.')}
     })},'image/jpeg',.82);return}
     const src=c.toDataURL('image/jpeg',.82);
     if(uploadTarget==='pin'){syncPinFields();ui.newPin.img={src};ui.newPin.r=+(img.height/img.width).toFixed(2);pinModal()}
-    else if(uploadTarget==='headshots'){S.me.headshots.push({src});save();render();toast('Headshot added')}
-    else if(uploadTarget==='living'){const item={src,cap:'New photo',status:'review'};S.me.living.push(item);save();render();toast('Location data removed. Photo sent for review.');
+    else if(uploadTarget==='headshots'){const rep=uploadIdx!=null;if(rep)S.me.headshots.splice(uploadIdx,1,{src});else S.me.headshots.push({src});uploadIdx=null;save();render();toast(rep?'Photo replaced':'Headshot added')}
+    else if(uploadTarget==='living'){const rep=uploadIdx!=null,item={src,cap:rep?S.me.living[uploadIdx].cap:'New photo',status:'review'};if(rep)S.me.living.splice(uploadIdx,1,item);else S.me.living.push(item);uploadIdx=null;save();render();toast('Location data removed. Photo sent for review.');
       setTimeout(()=>{item.status='ok';save();if(location.hash==='#profile')render();toast('Room photo approved')},6000)}
   };img.src=r.result};r.readAsDataURL(f)});
 
@@ -1393,10 +1405,21 @@ document.addEventListener('click',e=>{
    case 'pcat':syncPinFields();ui.newPin.cat=v;pinModal();break;
    case 'pscene':syncPinFields();ui.newPin.img={s:v};ui.newPin.r=[1,1.25,.85,1.1][PIN_SCENES.indexOf(v)%4];pinModal();break;
    case 'savepin':{syncPinFields();const n=ui.newPin;if(!n.title.trim()){const t=document.getElementById('np-title');t.focus();t.placeholder='Add a title first';break}
-     S.myPins.unshift({id:'p'+Date.now(),cat:n.cat,img:n.type==='photo'?n.img:null,title:n.title.trim(),note:n.note.trim(),r:n.r});save();closeModal();render();toast('Pinned to your board');break}
+     if(n.editId){const x=S.myPins.find(p=>p.id===n.editId);if(x)Object.assign(x,{cat:n.cat,img:n.type==='photo'?n.img:null,title:n.title.trim(),note:n.note.trim(),r:n.r})}
+     else S.myPins.unshift({id:'p'+Date.now(),cat:n.cat,img:n.type==='photo'?n.img:null,title:n.title.trim(),note:n.note.trim(),r:n.r});
+     save();closeModal();render();toast(n.editId?'Pin updated':'Pinned to your board');break}
    case 'delpin':S.myPins=S.myPins.filter(x=>x.id!==el.dataset.id);save();render();toast('Pin removed');break;
-   case 'delstep':S.myTimeline[el.dataset.k].splice(+el.dataset.i,1);save();render();break;
-   case 'upload':uploadTarget=el.dataset.k;if(uploadTarget==='pin')syncPinFields();fileIn.click();break;
+   case 'delstep':delete ui.editStep;S.myTimeline[el.dataset.k].splice(+el.dataset.i,1);save();render();break;
+   case 'upload':uploadTarget=el.dataset.k;uploadIdx=null;if(uploadTarget==='pin')syncPinFields();fileIn.click();break;
+   case 'reimg':uploadTarget=el.dataset.k;uploadIdx=+el.dataset.i;fileIn.click();break;
+   case 'mkcover':{const i=+el.dataset.i,h=S.me.headshots.splice(i,1)[0];S.me.headshots.unshift(h);save();render();toast('Cover photo updated');break}
+   case 'editcap':{const i=+el.dataset.i,h=S.me.living[i];openModal(`<h2>Photo caption</h2><label class="f">Caption<input type="text" id="cap-in" maxlength="80" value="${esc(h.cap||'')}"></label><div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn dark" data-act="savecap" data-i="${i}">Save</button></div>`);break}
+   case 'savecap':{const i=+el.dataset.i,v=(document.getElementById('cap-in').value||'').trim();if(v){S.me.living[i].cap=v;save();closeModal();render();toast('Caption saved')}break}
+   case 'editpin':{const x=S.myPins.find(p=>p.id===el.dataset.id);if(!x)break;ui.newPin={type:x.img?'photo':'note',cat:x.cat,img:x.img||{s:'house'},title:x.title,note:x.note||'',r:x.r||1.2,editId:x.id};pinModal();break}
+   case 'editstep':{const s=S.myTimeline[el.dataset.k][+el.dataset.i];ui.editStep={k:el.dataset.k,i:+el.dataset.i,w:s.w,t:s.t,n:s.n,p:s.p};render();break}
+   case 'cancelstep':delete ui.editStep;render();break;
+   case 'addprompt':(S.me.prompts||(S.me.prompts=[])).push(['','']);save();render();break;
+   case 'delprompt':S.me.prompts.splice(+el.dataset.i,1);save();render();break;
    case 'delimg':S.me[el.dataset.k].splice(+el.dataset.i,1);save();render();break;
    case 'msg':{const id=el.dataset.id;if(!S.chats[id])S.chats[id]=[];save();go('chat-'+id);break}
    case 'pass':{const id=el.dataset.id;const i=S.subscribers.findIndex(s=>s.id===id);if(i>-1){S.passed.push(S.subscribers.splice(i,1)[0]);save();render();toast(`${person(id).name} removed quietly`,'Undo',()=>{const j=S.passed.findIndex(x=>x.id===id);if(j>-1){S.subscribers.push(S.passed.splice(j,1)[0]);save();render()}})}break}
@@ -1427,7 +1450,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.note){S.me[t.dataset.note]=t.value.trim();save();render();toast('Saved')}});
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));
-  if(f.dataset.form==='step'){const k=f.dataset.k;S.myTimeline[k].push(k==='worst'?{w:d.w.trim(),t:d.t.trim(),p:(d.p||'').trim()}:{w:d.w.trim(),t:d.t.trim(),n:(d.n||'').trim()});S.myTimeline[k].sort((a,b)=>a.w.localeCompare(b.w,undefined,{numeric:true}));save();render();toast('Milestone added')}
+  if(f.dataset.form==='step'){const k=f.dataset.k;if(ui.editStep&&ui.editStep.k===k)S.myTimeline[k].splice(ui.editStep.i,1);delete ui.editStep;S.myTimeline[k].push(k==='worst'?{w:d.w.trim(),t:d.t.trim(),p:(d.p||'').trim()}:{w:d.w.trim(),t:d.t.trim(),n:(d.n||'').trim()});S.myTimeline[k].sort((a,b)=>a.w.localeCompare(b.w,undefined,{numeric:true}));save();render();toast('Milestone saved')}
+  if(f.dataset.form==='prompts'){const ps=[];for(let i=0;i<3;i++){const q=(d['q'+i]||'').trim(),a2=(d['a'+i]||'').trim();if(q&&a2)ps.push([q,a2])}S.me.prompts=ps;save();render();toast('Prompts saved')}
   if(f.dataset.form==='music'){const err=document.getElementById('mu-err');
     const ok=(u,hosts)=>{if(!u)return true;try{const x=new URL(u);return x.protocol==='https:'&&hosts.some(h=>x.hostname===h||x.hostname.endsWith('.'+h))}catch(e){return false}};
     const sp=d.sp.trim(),yt=d.yt.trim();
