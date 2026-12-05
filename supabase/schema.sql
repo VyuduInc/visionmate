@@ -124,6 +124,24 @@ create table public.messages (
 );
 create index messages_conversation_idx on public.messages(conversation_id, created_at);
 
+-- ---------- blocks & reports (trust & safety) ----------
+create table public.blocks (
+  blocker_id uuid not null references public.profiles(id) on delete cascade,
+  blocked_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id)
+);
+
+create table public.reports (
+  id          uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reported_id uuid not null references public.profiles(id) on delete cascade,
+  reason      text not null check (reason in ('spam','content','harass','under18','other')),
+  note        text check (char_length(coalesce(note,'')) <= 500),
+  created_at  timestamptz not null default now()
+);
+create index reports_reported_idx on public.reports(reported_id);
+
 -- ---------- entitlements (Stripe → who paid) ----------
 create table public.entitlements (
   user_id               uuid primary key references public.profiles(id) on delete cascade,
@@ -178,6 +196,8 @@ alter table public.subscriptions     enable row level security;
 alter table public.passes            enable row level security;
 alter table public.conversations     enable row level security;
 alter table public.messages          enable row level security;
+alter table public.blocks            enable row level security;
+alter table public.reports           enable row level security;
 alter table public.entitlements      enable row level security;
 
 -- profiles: readable by all signed-in users, writable only by owner
@@ -230,6 +250,16 @@ create policy "participants read msgs" on public.messages for select to authenti
 create policy "participants send"      on public.messages for insert to authenticated
   with check (sender_id = auth.uid() and exists (select 1 from public.conversations c
     where c.id = conversation_id and (c.owner_id = auth.uid() or c.member_id = auth.uid())));
+
+-- blocks: only the blocker ever sees them (blocking is silent)
+create policy "own blocks"             on public.blocks for all to authenticated
+  using (blocker_id = auth.uid()) with check (blocker_id = auth.uid());
+
+-- reports: file as yourself, read back only your own
+create policy "report as self"         on public.reports for insert to authenticated
+  with check (reporter_id = auth.uid());
+create policy "own reports"            on public.reports for select to authenticated
+  using (reporter_id = auth.uid());
 
 -- entitlements: read own row only (writes happen via service role in the webhook)
 create policy "own entitlement"        on public.entitlements for select to authenticated

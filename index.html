@@ -658,14 +658,41 @@ input,textarea,select{transition:border-color .15s,box-shadow .2s}
 .toast:not([hidden]){animation:toastin .38s var(--spring) both}
 @keyframes toastin{from{opacity:0;transform:translate(-50%,14px) scale(.94)}}
 @media (prefers-reduced-motion:reduce){.aura i{animation:none}}
+
+/* ===== v8 mainstream layer ===== */
+body{-webkit-tap-highlight-color:transparent}
+.bubbles{scroll-behavior:smooth}
+.skip{position:fixed;top:10px;left:10px;z-index:60;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;transform:translateY(-220%);transition:transform .2s;font-weight:600;font-size:.86rem;text-decoration:none}
+.skip:focus{transform:none}
+.loader{min-height:46vh;display:grid;place-content:center;text-align:center;color:var(--muted)}
+.sp{width:36px;height:36px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--interest);animation:spin 1s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast button{background:none;border:0;color:#FFA9C8;font-weight:700;margin-left:12px;padding:0;font-size:.9rem}
+.newdot{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:var(--interest);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.mtime{display:block;font-size:.64rem;opacity:.65;margin-top:2px}
+.bub.me .mtime{text-align:right}
+.zoomv svg,.zoomv img{display:block;width:100%;max-height:min(68vh,560px);object-fit:cover;border-radius:20px}
+.tabbar{display:none}
+@media (max-width:700px){
+.tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:15;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
+.tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--muted);font-size:.6rem;font-weight:600;padding:7px 0 5px;border-radius:12px;position:relative;transition:color .2s,transform .12s}
+.tabbar a.on{color:var(--interest)}
+.tabbar a:active{transform:scale(.93)}
+.tabbar a svg{width:21px;height:21px}
+.tabbar .tbb{position:absolute;top:2px;right:calc(50% - 19px);background:var(--interest);color:#fff;font-size:.58rem;font-weight:700;border-radius:999px;min-width:15px;height:15px;display:grid;place-items:center;padding:0 4px}
+main{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+}
+body.splash .tabbar{display:none}
 </style>
 
 <div class="aura" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<a class="skip" href="#app">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="#home"><span class="mark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6" r="3.2" fill="#fff"/><path d="M8 9.5 L8 15" stroke="#fff" stroke-width="2" fill="none"/></svg></span>Visionmate</a>
   <nav class="nav" id="nav"></nav>
 </div></header>
 <main class="wrap" id="app"></main>
+<nav class="tabbar" id="tabbar" aria-label="Primary"></nav>
 <div id="modal" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <input type="file" id="file" accept="image/*" hidden>
@@ -716,7 +743,7 @@ const SC={
 function art(spec,alt){
   if(!spec)return '';
   const a=esc(alt||spec.alt||'');
-  if(spec.src)return `<img class="art" src="${esc(spec.src)}" alt="${a}">`;
+  if(spec.src)return `<img class="art" src="${esc(spec.src)}" alt="${a}" loading="lazy" decoding="async">`;
   return `<svg class="art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${a}">${SC[spec.s](spec)}</svg>`;
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -898,6 +925,9 @@ function seed(){return applyStand({
   {id:'theo',type:'support',note:'',when:'1 week ago'}
  ],
  passed:[],
+ blocked:[],
+ reports:[],
+ seenSubs:[],
  chats:{aisha:[{f:'me',x:'Hi Aisha! Thanks for subscribing. Your legal aid office pin is amazing.'},{f:'them',x:'Thank you! I liked that your worst-case plan was so practical. Most people only post the dream.'},{f:'me',x:'Ha, the worst case is the part I actually think about.'}]},
  lastChat:null
 })}
@@ -908,7 +938,7 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.me)S=seed();else applyStand(S);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(VM.db&&VM.db.enabled)VM.db.push(S)}
-const ui={fmoney:'any',fgoals:'any',fage:'any',filter:'all',show:'everyone',boardCat:'all',ptab:'vision',shot:0,newPin:null,typing:null};
+const ui={fmoney:'any',fgoals:'any',fage:'any',filter:'all',show:'everyone',boardCat:'all',ptab:'vision',shot:0,newPin:null,typing:null,q:'',loading:false};
 const person=id=>S.people.find(p=>p.id===id);
 const app=document.getElementById('app');
 
@@ -920,13 +950,17 @@ function renderNav(route){
   const map={p:'discover',chat:'messages',preview:'profile'};
   const cur=map[base]||base;
   const isDark=document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);
-  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(deferredInstall?'<a href="#" data-act="install">Install app</a>':'')+`<a href="#" data-act="theme" aria-label="Switch to ${isDark?'light':'dark'} mode" title="${isDark?'Light':'Dark'} mode">${isDark?'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 .8v1.6M7 11.6v1.6M.8 7h1.6M11.6 7h1.6M2.6 2.6l1.1 1.1M10.3 10.3l1.1 1.1M2.6 11.4l1.1-1.1M10.3 3.7l1.1-1.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>':'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M9.4 1.2A5.6 5.6 0 1 0 12.8 9.6 4.4 4.4 0 0 1 9.4 1.2Z" fill="currentColor"/></svg>'}</a>`+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
+  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}" ${cur===i[0]?'aria-current="page"':''}>${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(deferredInstall?'<a href="#" data-act="install">Install app</a>':'')+`<a href="#" data-act="theme" aria-label="Switch to ${isDark?'light':'dark'} mode" title="${isDark?'Light':'Dark'} mode">${isDark?'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 .8v1.6M7 11.6v1.6M.8 7h1.6M11.6 7h1.6M2.6 2.6l1.1 1.1M10.3 10.3l1.1 1.1M2.6 11.4l1.1-1.1M10.3 3.7l1.1-1.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>':'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M9.4 1.2A5.6 5.6 0 1 0 12.8 9.6 4.4 4.4 0 0 1 9.4 1.2Z" fill="currentColor"/></svg>'}</a>`+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
+  const tbi=[['home','Home','<path d="M3 8.5 9 3l6 5.5V17a1 1 0 0 1-1 1h-3.4v-4.6H7.4V18H4a1 1 0 0 1-1-1z"/>'],['discover','Discover','<circle cx="9" cy="9" r="7"/><path d="m12.4 5.6-1.9 4.9-4.9 1.9 1.9-4.9z"/>'],['board','Board','<rect x="3" y="3" width="5" height="5" rx="1.4"/><rect x="10" y="3" width="5" height="5" rx="1.4"/><rect x="3" y="10" width="5" height="5" rx="1.4"/><path d="M12.5 10v5M10 12.5h5"/>'],['subscribers','People','<path d="M9 15.5S3 11.6 3 7.4C3 5 4.8 3.4 6.8 3.4c.9 0 1.7.4 2.2 1 .5-.6 1.3-1 2.2-1 2 0 3.8 1.6 3.8 4 0 4.2-6 8.1-6 8.1z"/>'],['messages','Chat','<path d="M3 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7l-4 3.5z"/>']];
+  document.getElementById('tabbar').innerHTML=tbi.map(([k,l,ic])=>`<a href="#${k}" class="${cur===k?'on':''}" ${cur===k?'aria-current="page"':''}><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ic}</svg>${k==='subscribers'&&interest?`<span class="tbb">${interest}</span>`:''}${l}</a>`).join('');
 }
 
 /* ---------- views ---------- */
 function vDiscover(){
-  let list=S.people.filter(p=>ui.show==='everyone'||(ui.show==='women'?p.gender==='Woman':p.gender==='Man'));
+  let list=S.people.filter(p=>!(S.blocked||[]).includes(p.id));
+  list=list.filter(p=>ui.show==='everyone'||(ui.show==='women'?p.gender==='Woman':p.gender==='Man'));
   if(ui.filter!=='all')list=list.filter(p=>p.pins.some(x=>x.cat===ui.filter));
+  if(ui.q){const q=ui.q.toLowerCase();list=list.filter(p=>(p.name+' '+p.city+' '+p.headline+' '+(p.bio||'')).toLowerCase().includes(q))}
   if(ui.fmoney!=='any')list=list.filter(p=>p.money===ui.fmoney);
   if(ui.fgoals!=='any')list=list.filter(p=>p.goals===ui.fgoals);
   if(ui.fage!=='any'){const [lo,hi]=ui.fage.split('-');list=list.filter(p=>p.age>=+lo&&(!hi||p.age<=+hi))}
@@ -936,7 +970,7 @@ function vDiscover(){
    <div class="seg" role="group" aria-label="Show me">${[['everyone','Everyone'],['women','Women'],['men','Men']].map(([k,l])=>`<button data-act="show" data-v="${k}" class="${ui.show===k?'on':''}">${l}</button>`).join('')}</div>
   </div></div>
   <div class="chips" style="margin-bottom:10px">${[['all','All boards'],['home','Home'],['career','Career'],['dreams','Dreams']].map(([k,l])=>`<button class="chip ${ui.filter===k?'on':''}" data-act="filter" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="fsel"><select id="f-age" data-filt="fage" aria-label="Age range">${[['any','Age: any'],['18-29','18–29'],['30-39','30–39'],['40-49','40–49'],['50-','50+']].map(([k,l])=>`<option value="${k}" ${ui.fage===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-money" data-filt="fmoney" aria-label="Money">${[['any','Money: any']].concat(Object.entries(MONEY).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fmoney===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-goals" data-filt="fgoals" aria-label="Goals">${[['any','Goals: any']].concat(Object.entries(GOALS).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fgoals===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="fsel"><input type="text" id="dsearch" data-q placeholder="Search names, cities, dreams…" value="${esc(ui.q)}" aria-label="Search boards" style="flex:1;min-width:150px"><select id="f-age" data-filt="fage" aria-label="Age range">${[['any','Age: any'],['18-29','18–29'],['30-39','30–39'],['40-49','40–49'],['50-','50+']].map(([k,l])=>`<option value="${k}" ${ui.fage===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-money" data-filt="fmoney" aria-label="Money">${[['any','Money: any']].concat(Object.entries(MONEY).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fmoney===k?'selected':''}>${l}</option>`).join('')}</select><select id="f-goals" data-filt="fgoals" aria-label="Goals">${[['any','Goals: any']].concat(Object.entries(GOALS).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<option value="${k}" ${ui.fgoals===k?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="grid">${list.map(p=>{const imgs=p.pins.filter(x=>x.img).slice(0,3);const mine=S.mySubs[p.id];
    return pcard(p,mine);}).join('')||'<p class="empty">No boards match these filters.</p>'}</div>`;
 }
@@ -946,7 +980,7 @@ function pcard(p,mine,cls=''){const imgs=p.pins.filter(x=>x.img).slice(0,3);cons
    <div class="top-row"><span>${seal(p,true)}</span>${mine?`<span class="gchip">${mine==='support'?'Supporting':'Interested'}</span>`:`<span class="gchip">${p.pins.length} pins</span>`}</div>
    <div class="info"><div><div class="nm">${esc(p.name)}, ${p.age}</div><div class="ct">${esc(p.city)}${g?` · ${g[0]}`:''}</div></div><p class="hl2">${esc(p.headline)}</p><div class="thumbs">${imgs.map(x=>`<span>${art(x.img,x.title)}</span>`).join('')}</div></div></a>`}
 function pinsHTML(pins,editable){
-  return pins.map(x=>x.img?`<div class="pin">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="img" style="aspect-ratio:1/${+x.r||1}">${art(x.img,x.title)}</div><div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><h3>${esc(x.title)}</h3>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`
+  return pins.map(x=>x.img?`<div class="pin">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="img" style="aspect-ratio:1/${+x.r||1}" data-act="zoom" tabindex="0" role="button" aria-label="Enlarge pin">${art(x.img,x.title)}</div><div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><h3>${esc(x.title)}</h3>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`
    :`<div class="pin note">${editable?`<button class="del" data-act="delpin" data-id="${x.id}" aria-label="Remove pin">×</button>`:''}<div class="txt"><span class="tag cat-${x.cat}"><i></i>${CATS[x.cat]}</span><blockquote>${esc(x.title)}</blockquote>${x.note?`<p>${esc(x.note)}</p>`:''}</div></div>`).join('');
 }
 function timelineHTML(tl,editable){
@@ -960,17 +994,19 @@ function vPerson(id,isPreview){
   const p=isPreview?{...S.me,pins:S.myPins,timeline:S.myTimeline}:person(id);
   if(!p)return '<p class="empty">This board is not available.</p>';
   const mine=isPreview?null:S.mySubs[p.id];
+  const blocked=!isPreview&&(S.blocked||[]).includes(p.id);
   const shot=p.headshots[Math.min(ui.shot,p.headshots.length-1)];
   const tab=ui.ptab;
   return `${isPreview?`<div class="banner"><b>Preview.</b> This is how other people see your board. <a href="#profile">Back to editing</a></div>`:`<p style="margin-bottom:14px"><a href="#discover" class="btn ghost sm">← All boards</a></p>`}
-  <div class="ph"><div class="ph-bg" aria-hidden="true">${art(shot,'')}</div><div class="shots"><div class="big">${art(shot,p.name+' headshot')}<div class="ov"><span class="nm">${esc(p.name)}</span>${seal(p)}</div></div>${p.headshots.slice(0,3).map((h,i)=>`<button data-act="shot" data-i="${i}" class="${i===ui.shot?'on':''}" aria-label="Photo ${i+1}">${art(h,'')}</button>`).join('')}</div>
+  <div class="ph"><div class="ph-bg" aria-hidden="true">${art(shot,'')}</div><div class="shots"><div class="big" data-act="zoom" tabindex="0" role="button" aria-label="Enlarge photo">${art(shot,p.name+' headshot')}<div class="ov"><span class="nm">${esc(p.name)}</span>${seal(p)}</div></div>${p.headshots.slice(0,3).map((h,i)=>`<button data-act="shot" data-i="${i}" class="${i===ui.shot?'on':''}" aria-label="Photo ${i+1}">${art(h,'')}</button>`).join('')}</div>
   <div class="pinfo"><div><span class="eyebrow">${esc(p.gender||'')} · ${esc(p.city)}</span><h1>${esc(p.name)}, ${p.age}</h1></div>
    <p style="font-size:1.08rem">${esc(p.headline)}</p>
    <p class="bio" style="color:var(--muted)">${esc(p.bio)}</p>
    ${standHTML(p,'')}
-   ${isPreview?'':`<div class="subbox"><h3>Subscribe to ${esc(p.name)}'s vision</h3>
+   ${isPreview?'':blocked?`<div class="subbox"><h3>You blocked ${esc(p.name)}</h3><small>${esc(p.name)} can't see your board and won't be told. Blocking does not remove a subscription they already made.</small><div class="row"><button class="btn" data-act="block" data-id="${p.id}">Unblock ${esc(p.name)}</button></div></div>`:`<div class="subbox"><h3>Subscribe to ${esc(p.name)}'s vision</h3>
     <div class="row"><button class="btn sup ${mine==='support'?'on':''}" data-act="sub" data-id="${p.id}" data-t="support">${mine==='support'?'✓ Supporting':'Support'}</button><button class="btn int ${mine==='interest'?'on':''}" data-act="sub" data-id="${p.id}" data-t="interest">${mine==='interest'?'✓ Interested':'I\'m interested'}</button></div>
-    <small>${mine==='interest'?(S.acceptedBy.includes(p.id)?`${esc(p.name)} accepted you and started a conversation. <a href="#chat-${p.id}">Open chat</a>`:`You are in ${esc(p.name)}'s Interest column. Your note is your only message until ${esc(p.name)} starts the conversation.`):mine==='support'?`You are cheering ${esc(p.name)} on. Support is public and does not signal romantic interest.`:`<b>Support</b> cheers them on. <b>I'm interested</b> puts you in their private Interest column, where they can message you. Only ${esc(p.name)} can send the first message.`}</small></div>`}
+    <small>${mine==='interest'?(S.acceptedBy.includes(p.id)?`${esc(p.name)} accepted you and started a conversation. <a href="#chat-${p.id}">Open chat</a>`:`You are in ${esc(p.name)}'s Interest column. Your note is your only message until ${esc(p.name)} starts the conversation.`):mine==='support'?`You are cheering ${esc(p.name)} on. Support is public and does not signal romantic interest.`:`<b>Support</b> cheers them on. <b>I'm interested</b> puts you in their private Interest column, where they can message you. Only ${esc(p.name)} can send the first message.`}</small>
+    <div class="row" style="margin-top:2px"><button class="btn ghost sm" data-act="share" data-id="${p.id}">Share</button><button class="btn ghost sm" data-act="report" data-id="${p.id}">Report</button><button class="btn ghost sm" data-act="block" data-id="${p.id}">Block</button></div></div>`}
   </div></div>
   <div class="tabs" role="tablist">${[['vision','Vision board'],['timelines','Timelines'],['about','Home & about']].map(([k,l])=>`<button role="tab" data-act="ptab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
   ${tab==='vision'?`<div class="masonry">${pinsHTML(p.pins,false)}</div>`:''}
@@ -983,7 +1019,7 @@ function vPerson(id,isPreview){
 const lockIcon='<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="2" fill="currentColor"/><path d="M7 9 V6.5 a3 3 0 0 1 6 0 V9" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
 function livingHTML(p,isPreview){
   const pics=p.living.filter(l=>l.status!=='review');
-  const grid=`<div class="living" style="margin-bottom:26px">${pics.map(l=>`<figure><div class="img">${art(l,l.cap)}</div><figcaption>${esc(l.cap||'')}</figcaption></figure>`).join('')}</div>`;
+  const grid=`<div class="living" style="margin-bottom:26px">${pics.map(l=>`<figure><div class="img" data-act="zoom" tabindex="0" role="button" aria-label="Enlarge photo">${art(l,l.cap)}</div><figcaption>${esc(l.cap||'')}</figcaption></figure>`).join('')}</div>`;
   if(isPreview)return `<div class="lock"><span class="ic">${lockIcon}</span><div><h3>Only people you accept see these</h3><p>Everyone else sees a locked placeholder. Starting a chat with someone from your Interest column accepts them.</p></div></div>`+grid;
   if(S.acceptedBy.includes(p.id))return `<div class="lock" style="background:var(--best-soft);box-shadow:none"><span class="ic" style="color:var(--best)">✓</span><div><h3>${esc(p.name)} accepted you</h3><p>${esc(p.name)} shared these home photos with you when they started your conversation.</p></div></div>`+grid;
   const mine=S.mySubs[p.id];
@@ -1041,17 +1077,21 @@ function vProfile(){
 }
 
 function subCard(s){const p=person(s.id);if(!p)return '';
-  return `<div class="sub"><div class="who" data-act="go" data-v="p-${p.id}"><div class="av">${art(p.headshots[0],p.name)}</div><div><div class="n">${esc(p.name)}, ${p.age}</div><div class="m">${esc(p.city)}</div></div><span class="when" style="margin-left:auto">${esc(s.when)}</span></div>
+  const isNew=!(S.seenSubs||[]).includes(s.id);
+  return `<div class="sub"><div class="who" data-act="go" data-v="p-${p.id}" tabindex="0" role="button"><div class="av">${art(p.headshots[0],p.name)}</div><div><div class="n">${esc(p.name)}, ${p.age}${isNew?'<span class="newdot">New</span>':''}</div><div class="m">${esc(p.city)}</div></div><span class="when" style="margin-left:auto">${esc(s.when)}</span></div>
    ${s.note?`<p class="quote">${esc(s.note)}</p>`:''}
    <div class="acts">${s.type==='interest'?`<button class="btn dark sm" data-act="msg" data-id="${p.id}">${S.chats[p.id]?'Open chat':'Accept and message'}</button>`:''}<a class="btn sm" href="#p-${p.id}">View board</a>${s.type==='interest'?`<button class="btn ghost sm" data-act="pass" data-id="${p.id}">Not for me</button>`:''}</div></div>`}
 function vSubs(){
-  const sup=S.subscribers.filter(s=>s.type==='support'),int=S.subscribers.filter(s=>s.type==='interest');
-  return `<div class="head"><div><span class="eyebrow">Your vision</span><h1>Subscribers</h1><p>People who subscribed to your vision, split by why. Only you can see your Interest column, and only you can start a conversation. Messaging someone accepts them and shares your home photos with them.</p></div></div>
+  const visible=S.subscribers.filter(s=>!(S.blocked||[]).includes(s.id));
+  const sup=visible.filter(s=>s.type==='support'),int=visible.filter(s=>s.type==='interest');
+  const html=`<div class="head"><div><span class="eyebrow">Your vision</span><h1>Subscribers</h1><p>People who subscribed to your vision, split by why. Only you can see your Interest column, and only you can start a conversation. Messaging someone accepts them and shares your home photos with them.</p></div></div>
   <div class="cols">
    <section class="col support"><div class="col-h"><h2>Support</h2><span class="num">${sup.length}</span></div><p>Cheering you on. Friends, family and people who like your plan.</p><div class="subs">${sup.map(subCard).join('')||'<p class="empty">No supporters yet.</p>'}</div></section>
    <section class="col interest"><div class="col-h"><h2>Interest</h2><span class="num">${int.length}</span></div><p>Interested in you. Each person could send one short note. Message anyone here to accept them and start a one on one conversation.</p><div class="subs">${int.map(subCard).join('')||'<p class="empty">No one in your Interest column right now.</p>'}</div></section>
   </div>
   ${S.passed.length?`<p style="margin-top:18px;color:var(--muted);font-size:.86rem">${S.passed.length} passed quietly. They are not notified. <button class="btn ghost sm" data-act="undopass">Undo last</button></p>`:''}`;
+  S.seenSubs=visible.map(s=>s.id);
+  return html;
 }
 
 function vMessages(id){
@@ -1065,7 +1105,7 @@ function vMessages(id){
    <div class="convs">${ids.length?ids.map(cid=>{const c=person(cid),l=S.chats[cid].at(-1);return `<button class="conv ${cid===id?'on':''}" data-act="go" data-v="chat-${cid}"><div class="av">${art(c.headshots[0],c.name)}</div><div><div class="n" style="font-weight:600">${esc(c.name)}</div><div class="last">${l?esc((l.f==='me'?'You: ':'')+l.x):'New conversation'}</div></div></button>`}).join(''):'<p class="empty">No conversations yet. Open Subscribers and message someone in your Interest column.</p>'}</div>
    <div class="thread">${p?`<div class="th-h"><button class="btn ghost sm back" data-act="go" data-v="messages" aria-label="Back">←</button><div class="av">${art(p.headshots[0],p.name)}</div><div><div style="font-weight:600">${esc(p.name)}, ${p.age}</div><a href="#p-${p.id}" style="font-size:.82rem;color:var(--muted)">View board</a></div></div>
     ${sub?`<div class="ctx"><b>From your Interest column.</b> ${esc(p.name)} subscribed ${esc(sub.when)}${sub.note?` with the note "${esc(sub.note)}"`:'.'} Starting this chat accepts ${esc(p.name)} and shares your home photos.</div>`:''}
-    <div class="bubbles" id="bubbles">${msgs.map(m=>`<div class="bub ${m.f}">${esc(m.x)}</div>`).join('')}${ui.typing===id?`<div class="typing">${esc(p.name)} is typing…</div>`:''}</div>
+    <div class="bubbles" id="bubbles">${msgs.map(m=>`<div class="bub ${m.f}">${esc(m.x)}${m.t?`<span class="mtime">${new Date(m.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</span>`:''}</div>`).join('')}${ui.typing===id?`<div class="typing">${esc(p.name)} is typing…</div>`:''}</div>
     ${msgs.length===0?`<div class="starters">${starters.map(s=>`<button data-act="starter" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:''}
     <form class="composer" data-form="msg" data-id="${p.id}"><input type="text" id="composer" name="x" placeholder="Write to ${esc(p.name)}…" autocomplete="off"><button class="btn dark" type="submit">Send</button></form>`
     :'<div class="noconv"><div><h3>Pick a conversation</h3><p style="margin-top:6px">Or open Subscribers to message someone new.</p></div></div>'}</div>
@@ -1138,15 +1178,18 @@ function vWelcome(){
   </div></section>`;
 }
 function vStart(){
-  const o=ui.ob||(ui.ob={step:1,name:S.me.name,email:'',picks:['house','mountains','workshop'],money:S.me.money||'provider',goals:S.me.goals||'together'});
+  const o=ui.ob||(ui.ob={step:1,name:S.me.name,email:'',age:S.me.age||'',gender:S.me.gender||'Woman',seeking:S.me.seeking||'Everyone',picks:['house','mountains','workshop'],money:S.me.money||'provider',goals:S.me.goals||'together'});
   const steps=[['Begin with you'],['Pin the future you see'],['Where you stand']];
   const PICK=[['house','A home of my own','home'],['farmhouse','Land and a porch','home'],['loft','City loft','home'],['kitchen','A big kitchen','home'],['office','My own business','career'],['workshop','Make things','career'],['grad','Finish my degree','career'],['bakery','Open a shop','career'],['mountains','Travel far','dreams'],['beach','Live by the water','dreams'],['family','A family','dreams'],['dog','A dog','dreams']];
   let body='';
   if(o.step===1)body=`<h1>Begin with you</h1><p class="sub2">A name and an email. Your vision does the rest of the talking.</p>
     <div class="sso"><button class="btn" data-act="oauth" data-v="apple">Continue with Apple</button><button class="btn" data-act="oauth" data-v="google">Continue with Google</button></div>
     <div class="or">OR</div>
-    <label class="f">Name<input type="text" id="ob-name" value="${esc(o.name)}" placeholder="Your first name"></label>
-    <label class="f">Email<input type="text" id="ob-email" value="${esc(o.email)}" placeholder="name@example.com" inputmode="email"></label>`;
+    <label class="f">Name<input type="text" id="ob-name" value="${esc(o.name)}" placeholder="Your first name" autocomplete="given-name"></label>
+    <label class="f">Email<input type="email" id="ob-email" value="${esc(o.email)}" placeholder="name@example.com" autocomplete="email"></label>
+    <div class="fgrid"><label class="f">Age<input type="number" id="ob-age" value="${o.age}" min="18" max="99" placeholder="30"></label>
+    <label class="f">I'm a<select id="ob-gender">${['Woman','Man','Nonbinary'].map(g=>`<option ${o.gender===g?'selected':''}>${g}</option>`).join('')}</select></label></div>
+    <label class="f">Show me<select id="ob-seeking">${['Everyone','Women','Men'].map(g=>`<option ${o.seeking===g?'selected':''}>${g}</option>`).join('')}</select></label>`;
   if(o.step===2)body=`<h1>Pin the future <em>you see</em></h1><p class="sub2">Tap anything that feels like your someday. The people who want the same things will find you.</p>
     <div class="picks">${PICK.map(([sc,l])=>`<button data-act="obpick" data-v="${sc}" class="${o.picks.includes(sc)?'on':''}" aria-pressed="${o.picks.includes(sc)}">${art({s:sc},'')}<span>${l}</span></button>`).join('')}</div>`;
   if(o.step===3)body=`<h1>Where <em>you stand</em></h1><p class="sub2">Clear expectations make better beginnings. You can hide these badges anytime.</p>
@@ -1167,7 +1210,7 @@ function vHome(){
   const chats=Object.keys(S.chats).length;
   const checks=[m.headshots.length>=2,m.living.length>=2,S.myPins.length>=5,S.myTimeline.best.length>=2&&S.myTimeline.worst.length>=2,m.bio.length>40,!!(m.money&&m.goals)];
   const pct=Math.round(checks.filter(Boolean).length/checks.length*100);
-  const picks=S.people.filter(p=>m.seeking==='Everyone'||(m.seeking==='Women'?p.gender==='Woman':p.gender==='Man')).filter(p=>!S.mySubs[p.id]).slice(0,3);
+  const picks=S.people.filter(p=>!(S.blocked||[]).includes(p.id)).filter(p=>m.seeking==='Everyone'||(m.seeking==='Women'?p.gender==='Woman':p.gender==='Man')).filter(p=>!S.mySubs[p.id]).slice(0,3);
   const lead=int[0]?person(int[0].id):S.people[0];
   return `<div class="backdrop grain homehero" style="margin-bottom:26px"><div class="bg" aria-hidden="true">${art(lead.headshots[1]||lead.headshots[0],'')}</div>
    <div class="hi"><div><span class="eyebrow">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</span><h1>${greet}, ${esc(m.name)}.</h1><p class="sub3">${int.length} people see a future with you.</p></div>
@@ -1226,6 +1269,7 @@ function vAuth(){
   </section>`;
 }
 function render(){
+  if(ui.loading){app.innerHTML='<div class="loader"><div><i class="sp"></i><p>Loading your world…</p></div></div>';return}
   if(VM.db&&VM.db.enabled&&VM.db.needsAuth()&&!ui.demo){app.innerHTML=vAuth();renderNav('auth');return}
   const route=(location.hash||'#welcome').slice(1)||'welcome';
   document.body.classList.toggle('splash',route==='welcome'||route==='start');
@@ -1252,10 +1296,11 @@ const go=h=>{if(location.hash==='#'+h)render();else location.hash=h};
 
 /* ---------- toast + modal ---------- */
 let tt;
-function toast(t){const el=document.getElementById('toast');el.textContent=t;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,2600)}
+function toast(t,label,fn){const el=document.getElementById('toast');toastAct=fn||null;el.innerHTML=`${esc(t)}${label?`<button data-act="tact">${esc(label)}</button>`:''}`;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{el.hidden=true;toastAct=null},3200)}
+let toastAct=null;
 const modal=document.getElementById('modal');
 let lastFocus=null;
-function openModal(html){lastFocus=document.activeElement;modal.innerHTML=`<div class="scrim" data-act="closebg"><div class="dialog" role="dialog" aria-modal="true">${html}</div></div>`;modal.hidden=false;const f=modal.querySelector('input,textarea,button');if(f)f.focus()}
+function openModal(html){lastFocus=document.activeElement;modal.innerHTML=`<div class="scrim" data-act="closebg"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${html.replace('<h2','<h2 id="dlg-t"')}</div></div>`;modal.hidden=false;const f=modal.querySelector('input,textarea,button');if(f)f.focus()}
 function closeModal(){modal.hidden=true;modal.innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal()});
 modal.addEventListener('keydown',e=>{if(e.key!=='Tab'||modal.hidden)return;const els=[...modal.querySelectorAll('button,input,textarea,select,a[href]')].filter(x=>!x.disabled&&x.offsetParent);if(!els.length)return;const i=els.indexOf(document.activeElement);if(e.shiftKey&&i<=0){els.at(-1).focus();e.preventDefault()}else if(!e.shiftKey&&i===els.length-1){els[0].focus();e.preventDefault()}});
@@ -1274,7 +1319,8 @@ function pinModal(){
 }
 function syncPinFields(){const t=document.getElementById('np-title'),no=document.getElementById('np-note');if(t)ui.newPin.title=t.value;if(no)ui.newPin.note=no.value}
 
-function obSync(){if(!ui.ob)return;const n=document.getElementById('ob-name'),e=document.getElementById('ob-email');if(n)ui.ob.name=n.value;if(e)ui.ob.email=e.value}
+function obSync(){if(!ui.ob)return;const o=ui.ob,n=document.getElementById('ob-name'),e=document.getElementById('ob-email'),a=document.getElementById('ob-age'),g=document.getElementById('ob-gender'),s=document.getElementById('ob-seeking');
+ if(n)o.name=n.value;if(e)o.email=e.value;if(a)o.age=a.value;if(g)o.gender=g.value;if(s)o.seeking=s.value}
 /* ---------- uploads ---------- */
 let uploadTarget=null;
 const fileIn=document.getElementById('file');
@@ -1304,7 +1350,9 @@ document.addEventListener('click',e=>{
    case 'filter':ui.filter=v;render();break;
    case 'obgo':obSync();ui.ob.step=+v;render();break;
    case 'obback':obSync();ui.ob.step--;render();break;
-   case 'obnext':{obSync();const o=ui.ob;if(o.step<3){o.step++;render();break}
+   case 'obnext':{obSync();const o=ui.ob;
+     if(o.step===1){if(!o.name.trim()){toast('Add your name first');break}if(!o.age||+o.age<18){toast('Visionmate is 18+ only');break}S.me.name=o.name.trim();S.me.age=+o.age;S.me.gender=o.gender;S.me.seeking=o.seeking;save()}
+     if(o.step<3){o.step++;render();break}
      S.me.name=o.name.trim()||S.me.name;S.me.money=o.money;S.me.goals=o.goals;S.me.showMoney=true;S.me.showGoals=true;
      const have=new Set(S.myPins.map(x=>x.img&&x.img.s));const lab={house:'A home of my own',farmhouse:'Land and a porch',loft:'City loft',kitchen:'A big kitchen',office:'My own business',workshop:'Make things',grad:'Finish my degree',bakery:'Open a shop',mountains:'Travel far',beach:'Live by the water',family:'A family',dog:'A dog'};
      const cat={house:'home',farmhouse:'home',loft:'home',kitchen:'home',office:'career',workshop:'career',grad:'career',bakery:'career'};
@@ -1351,12 +1399,29 @@ document.addEventListener('click',e=>{
    case 'upload':uploadTarget=el.dataset.k;if(uploadTarget==='pin')syncPinFields();fileIn.click();break;
    case 'delimg':S.me[el.dataset.k].splice(+el.dataset.i,1);save();render();break;
    case 'msg':{const id=el.dataset.id;if(!S.chats[id])S.chats[id]=[];save();go('chat-'+id);break}
-   case 'pass':{const id=el.dataset.id;const i=S.subscribers.findIndex(s=>s.id===id);if(i>-1){S.passed.push(S.subscribers.splice(i,1)[0]);save();render();toast(`${person(id).name} removed quietly`)}break}
+   case 'pass':{const id=el.dataset.id;const i=S.subscribers.findIndex(s=>s.id===id);if(i>-1){S.passed.push(S.subscribers.splice(i,1)[0]);save();render();toast(`${person(id).name} removed quietly`,'Undo',()=>{const j=S.passed.findIndex(x=>x.id===id);if(j>-1){S.subscribers.push(S.passed.splice(j,1)[0]);save();render()}})}break}
+   case 'tact':{const f=toastAct;toastAct=null;document.getElementById('toast').hidden=true;if(f)f();break}
+   case 'zoom':{const a=el.querySelector('.art');if(a)openModal(`<h2 id="dlg-t" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Photo</h2><div class="zoomv">${a.outerHTML}</div><div class="acts"><button class="btn" data-act="close">Close</button></div>`);break}
+   case 'share':{const id=el.dataset.id,url=location.origin+location.pathname+'#p-'+id;if(navigator.share){navigator.share({title:'Visionmate',url}).catch(()=>{})}else if(navigator.clipboard){navigator.clipboard.writeText(url).then(()=>toast('Profile link copied'),()=>toast('Could not copy link'))}break}
+   case 'block':{const id=el.dataset.id,p=person(id);const b=(S.blocked||(S.blocked=[])),i=b.indexOf(id);
+     if(i>-1){b.splice(i,1);save();render();toast(`${p.name} unblocked`);break}
+     openModal(`<h2>Block ${esc(p.name)}?</h2><p style="color:var(--muted)">${esc(p.name)} won't see your board, won't appear in your feed, and won't be told. You can undo this anytime.</p><div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn dark" data-act="confirmblock" data-id="${id}">Block ${esc(p.name)}</button></div>`);break}
+   case 'confirmblock':{const id=el.dataset.id,p=person(id);(S.blocked||(S.blocked=[])).push(id);delete S.mySubs[id];save();closeModal();render();toast(`${p.name} blocked`);break}
+   case 'report':{const id=el.dataset.id,p=person(id);ui.report='spam';
+     openModal(`<h2>Report ${esc(p.name)}</h2><p style="color:var(--muted)">Reports are private and reviewed by our team. ${esc(p.name)} won't be told.</p>
+      <div class="opts" id="rpt-opts">${[['spam','Spam or fake profile'],['content','Inappropriate photos or content'],['harass','Harassment or hate'],['under18','Possibly under 18'],['other','Something else']].map(([k,l],i)=>`<button class="opt ${i===0?'on':''}" data-act="rptopt" data-v="${k}"><span class="rd"></span><div><b>${l}</b></div></button>`).join('')}</div>
+      <label class="f">Anything to add? (optional)<textarea id="rpt-note" maxlength="500" placeholder="Tell us what happened"></textarea></label>
+      <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn int on" data-act="confirmreport" data-id="${id}">Send report</button></div>`);break}
+   case 'rptopt':ui.report=v;el.closest('.opts').querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x===el));break;
+   case 'confirmreport':{const id=el.dataset.id;(S.reports||(S.reports=[])).push({id,reason:ui.report||'other',note:((document.getElementById('rpt-note')||{}).value||'').trim(),when:new Date().toISOString()});save();closeModal();toast('Report sent — our team will take a look');break}
    case 'undopass':{const s=S.passed.pop();if(s){S.subscribers.push(s);save();render()}break}
    case 'starter':{const c=document.getElementById('composer');c.value=v;c.focus();break}
    case 'reset':if(VM.db&&VM.db.enabled)break;S=seed();save();ui.filter='all';ui.fmoney='any';ui.fgoals='any';ui.show='everyone';render();toast('Sample data restored');break;
   }
 });
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.q!==undefined){ui.q=t.value;render();const f=document.getElementById('dsearch');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length)}}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.act&&!/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();e.target.click()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.filt){ui[t.dataset.filt]=t.value;render()}
   if(t.dataset.note){S.me[t.dataset.note]=t.value.trim();save();render();toast('Saved')}});
@@ -1372,19 +1437,21 @@ document.addEventListener('submit',e=>{
     S.me.music={spotify:sp?{url:sp,title:d.spt.trim()||'My Spotify playlist',items:old.spotify&&old.spotify.url===sp?old.spotify.items:[]}:null,youtube:yt?{url:yt,title:d.ytt.trim()||'My YouTube playlist',items:old.youtube&&old.youtube.url===yt?old.youtube.items:[]}:null};
     save();render();toast('Playlists saved')}
   if(f.dataset.form==='profile'){Object.assign(S.me,{name:d.name.trim()||S.me.name,age:+d.age||S.me.age,city:d.city.trim(),gender:d.gender,seeking:d.seeking,headline:d.headline.trim(),bio:d.bio.trim()});save();render();toast('Profile saved')}
-  if(f.dataset.form==='msg'){const id=f.dataset.id,x=(d.x||'').trim();if(!x)return;S.chats[id].push({f:'me',x});save();
+  if(f.dataset.form==='msg'){const id=f.dataset.id,x=(d.x||'').trim();if(!x)return;S.chats[id].push({f:'me',x,t:Date.now()});save();
     if(VM.db&&VM.db.enabled){render();document.getElementById('composer')?.focus()}
     else{const p=person(id);const theirs=S.chats[id].filter(m=>m.f==='them').length;
     ui.typing=id;render();document.getElementById('composer')?.focus();
-    setTimeout(()=>{ui.typing=null;S.chats[id].push({f:'them',x:theirs===0&&p.reply?p.reply:replies[theirs%replies.length]});save();if(location.hash==='#chat-'+id){render();document.getElementById('composer')?.focus()}},1400)}}
+    setTimeout(()=>{ui.typing=null;S.chats[id].push({f:'them',x:theirs===0&&p.reply?p.reply:replies[theirs%replies.length],t:Date.now()});save();if(location.hash==='#chat-'+id){render();document.getElementById('composer')?.focus()}},1400)}}
 });
 (async()=>{
   if(VM.db&&VM.db.enabled){
+    ui.loading=true;render();
     await VM.db.boot();
     if(!VM.db.needsAuth()){
       await VM.db.loadInto(S);
       VM.db.startRealtime(S,render);
     }
+    ui.loading=false;
   }
   render();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');

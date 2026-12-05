@@ -128,12 +128,14 @@ VM.db = (() => {
     if (!user) return false;
     const uid = user.id;
 
-    const [meRes, subsInRes, subsOutRes, passesRes, convsRes] = await Promise.all([
+    const [meRes, subsInRes, subsOutRes, passesRes, convsRes, blocksRes, reportsRes] = await Promise.all([
       sb.from("profiles").select("*").eq("id", uid).maybeSingle(),
       sb.from("subscriptions").select("*").eq("owner_id", uid),
       sb.from("subscriptions").select("owner_id,type,note").eq("subscriber_id", uid),
       sb.from("passes").select("passed_id").eq("passer_id", uid),
       sb.from("conversations").select("*").or(`owner_id.eq.${uid},member_id.eq.${uid}`),
+      sb.from("blocks").select("blocked_id").eq("blocker_id", uid),
+      sb.from("reports").select("reported_id,reason,note,created_at").eq("reporter_id", uid),
     ]);
 
     if (!meRes.data) return false;  // no profile yet -> onboarding flow
@@ -194,6 +196,9 @@ VM.db = (() => {
     for (const s of S.subscribers) await ensurePerson(s.id);
 
     S.passed = (passesRes.data || []).map(r => ({ id: r.passed_id, type: "interest", note: "", when: "" }));
+    S.blocked = (blocksRes.data || []).map(r => r.blocked_id);
+    S.reports = (reportsRes.data || []).map(r => ({ id: r.reported_id, reason: r.reason, note: r.note || "", when: r.created_at }));
+    synced.reports = S.reports.length;
     S.acceptedBy = (convsRes.data || []).filter(c => c.member_id === uid).map(c => c.owner_id);
 
     // chats: map conversations + messages back to {personId: [{f,x}]}
@@ -208,7 +213,7 @@ VM.db = (() => {
       const { data: msgs } = await sb.from("messages").select("*").in("conversation_id", convIds).order("created_at");
       for (const [personId, cid] of Object.entries(convByPerson)) {
         const list = (msgs || []).filter(m => m.conversation_id === cid)
-          .map(m => ({ f: m.sender_id === uid ? "me" : "them", x: m.body }));
+          .map(m => ({ f: m.sender_id === uid ? "me" : "them", x: m.body, t: new Date(m.created_at).getTime() }));
         S.chats[personId] = list;
         synced.msgs[personId] = list.filter(m => m.f === "me").length;
       }
@@ -286,6 +291,27 @@ VM.db = (() => {
     if (add.length) await sb.from("passes").insert(add);
     if (del.length) await sb.from("passes").delete().eq("passer_id", uid).in("passed_id", del);
 
+    // blocks: replace-diff like passes
+    const blockedIds = S.blocked || [];
+    const { data: curBlocks } = await sb.from("blocks").select("blocked_id").eq("blocker_id", uid);
+    const curB = new Set((curBlocks || []).map(r => r.blocked_id));
+    const addB = blockedIds.filter(id => !curB.has(id)).map(id => ({ blocker_id: uid, blocked_id: id }));
+    const delB = (curBlocks || []).filter(r => !blockedIds.includes(r.blocked_id)).map(r => r.blocked_id);
+    if (addB.length) await sb.from("blocks").insert(addB);
+    if (delB.length) await sb.from("blocks").delete().eq("blocker_id", uid).in("blocked_id", delB);
+
+    // reports: append-only; push any not yet sent
+    const sentR = synced.reports || 0;
+    if ((S.reports || []).length > sentR) {
+      const rows = S.reports.slice(sentR).map(r => ({
+        reporter_id: uid, reported_id: r.id,
+        reason: ["spam","content","harass","under18","other"].includes(r.reason) ? r.reason : "other",
+        note: (r.note || "").slice(0, 500) || null,
+      }));
+      const { error } = await sb.from("reports").insert(rows);
+      if (!error) synced.reports = S.reports.length;
+    }
+
     // conversations + new outgoing messages
     for (const [personId, list] of Object.entries(S.chats || {})) {
       const mine = list.filter(x => x.f === "me");
@@ -308,7 +334,7 @@ VM.db = (() => {
   /* ---------- realtime chat (falls back to polling) ---------- */
   function incomingMsg(S, personId, m, render) {
     const list = S.chats[personId] || (S.chats[personId] = []);
-    list.push({ f: "them", x: m.body });
+    list.push({ f: "them", x: m.body, t: m.created_at ? new Date(m.created_at).getTime() : Date.now() });
     if ((location.hash || "") === `#chat-${personId}`) {
       render(); document.getElementById("composer")?.focus();
     } else if (typeof toast === "function") {
@@ -371,7 +397,7 @@ VM.db = (() => {
       const { data: msgs } = await sb.from("messages").select("*")
         .eq("conversation_id", cid).order("created_at");
       if (!msgs) return;
-      const list = msgs.map(m => ({ f: m.sender_id === user.id ? "me" : "them", x: m.body }));
+      const list = msgs.map(m => ({ f: m.sender_id === user.id ? "me" : "them", x: m.body, t: new Date(m.created_at).getTime() }));
       const cur = S.chats[personId] || [];
       if (list.length !== cur.length) {
         S.chats[personId] = list;
