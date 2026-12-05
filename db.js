@@ -147,7 +147,12 @@ VM.db = (() => {
       sb.from("photos").select("*").eq("owner_id", uid),
     ]);
     const myp = profileToPerson(me, myPins.data, myTl.data, await photosToSpecs(myPhotos.data), 0, 0);
-    Object.assign(S.me, myp);
+    Object.assign(S.me, myp, {
+      role: me.role || "user",
+      banned: !!me.banned,
+      suspendedUntil: me.suspended_until ? new Date(me.suspended_until).getTime() : 0,
+      banReason: me.ban_reason || "",
+    });
     S.myPins = myp.pins;
     S.myTimeline = myp.timeline;
 
@@ -408,5 +413,84 @@ VM.db = (() => {
     }, 4000);
   }
 
-  return { enabled, boot, needsAuth, sendCode, verifyCode, signInPassword, signInOAuth, signOut, loadInto, push, syncNow, uploadPhoto, startRealtime, startMsgPoll, get user() { return user; } };
+  /* ---------- password recovery (self-service + admin-triggered) ---------- */
+  async function resetPassword(email) {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    return error ? error.message : null;
+  }
+
+  /* ---------- admin console (staff only — RLS + guard triggers enforce) ---------- */
+  async function adminAudit(targetId, action, meta) {
+    await sb.from("admin_actions").insert({ actor_id: user.id, target_id: targetId || null, action, meta: meta || {} });
+  }
+
+  async function loadAdmin() {
+    if (!user) return null;
+    const [usersRes, reportsRes, photosRes, logRes, msgsCount, convsCount] = await Promise.all([
+      sb.from("profiles").select("id,name,age,city,role,banned,suspended_until,ban_reason,created_at").order("created_at", { ascending: false }),
+      sb.from("reports").select("*").order("created_at", { ascending: false }),
+      sb.from("photos").select("*").eq("status", "pending").order("created_at"),
+      sb.from("admin_actions").select("*").order("created_at", { ascending: false }).limit(30),
+      sb.from("messages").select("id", { count: "exact", head: true }),
+      sb.from("conversations").select("id", { count: "exact", head: true }),
+    ]);
+    const users = usersRes.data || [];
+    const nameOf = id => (users.find(u => u.id === id) || {}).name || "Unknown";
+    const reports = (reportsRes.data || []).map(r => ({
+      ...r, reporter: nameOf(r.reporter_id), reported: nameOf(r.reported_id),
+      when: new Date(r.created_at).toLocaleDateString(),
+    }));
+    const photos = (await Promise.all((photosRes.data || []).map(async p => ({
+      ...p, owner: nameOf(p.owner_id), spec: await resolvePhoto(p),
+    })))).filter(p => p.spec);
+    const now = Date.now();
+    return {
+      users: users.map(u => ({
+        ...u,
+        status: u.banned ? "banned" : (u.suspended_until && new Date(u.suspended_until).getTime() > now ? "suspended" : "active"),
+        when: new Date(u.created_at).toLocaleDateString(),
+      })),
+      reports,
+      openReports: reports.filter(r => r.status === "open"),
+      photos,
+      log: (logRes.data || []).map(a => ({ ...a, actor: nameOf(a.actor_id), target: nameOf(a.target_id), when: new Date(a.created_at).toLocaleString() })),
+      stats: {
+        users: users.length,
+        active: users.filter(u => !u.banned && !(u.suspended_until && new Date(u.suspended_until).getTime() > now)).length,
+        banned: users.filter(u => u.banned).length,
+        suspended: users.filter(u => !u.banned && u.suspended_until && new Date(u.suspended_until).getTime() > now).length,
+        staff: users.filter(u => u.role !== "user").length,
+        newWeek: users.filter(u => now - new Date(u.created_at).getTime() < 7 * 864e5).length,
+        openReports: reports.filter(r => r.status === "open").length,
+        pendingPhotos: photos.length,
+        conversations: convsCount.count || 0,
+        messages: msgsCount.count || 0,
+      },
+    };
+  }
+
+  async function adminSetRole(targetId, role) {
+    const { error } = await sb.from("profiles").update({ role }).eq("id", targetId);
+    if (!error) await adminAudit(targetId, "role", { role });
+    return error ? error.message : null;
+  }
+  async function adminSetStatus(targetId, fields) {
+    const { error } = await sb.from("profiles").update(fields).eq("id", targetId);
+    if (!error) await adminAudit(targetId, fields.banned ? "ban" : fields.suspended_until ? "suspend" : "unban", fields);
+    return error ? error.message : null;
+  }
+  async function adminResolveReport(id, status) {
+    const { error } = await sb.from("reports").update({ status, resolved_by: user.id, resolved_at: new Date().toISOString() }).eq("id", id);
+    if (!error) await adminAudit(null, "report_" + status, { report: id });
+    return error ? error.message : null;
+  }
+  async function adminPhoto(id, status, ownerId) {
+    const { error } = await sb.from("photos").update({ status }).eq("id", id);
+    if (!error) await adminAudit(ownerId, "photo_" + status, { photo: id });
+    return error ? error.message : null;
+  }
+
+  return { enabled, boot, needsAuth, sendCode, verifyCode, signInPassword, signInOAuth, signOut, loadInto, push, syncNow, uploadPhoto, startRealtime, startMsgPoll, resetPassword,
+    loadAdmin, adminSetRole, adminSetStatus, adminResolveReport, adminPhoto,
+    get user() { return user; } };
 })();

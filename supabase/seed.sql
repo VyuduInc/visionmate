@@ -235,3 +235,38 @@ insert into public.subscriptions (subscriber_id, owner_id, type, note) values
  ('55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666','support','Your buns are going to be famous.'),
  ('88888888-8888-4888-8888-888888888888','33333333-3333-4333-8333-333333333333','support',null)
 on conflict (subscriber_id, owner_id) do nothing;
+
+-- ---------- demo super admin ----------
+-- admin@visionmate.demo / demo1234 — signs into the moderation console (#admin)
+with u(id, email) as (values
+  ('99999999-9999-4999-8999-9999999999aa'::uuid,'admin@visionmate.demo'))
+insert into auth.users
+  (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+   raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select '00000000-0000-0000-0000-000000000000', u.id, 'authenticated', 'authenticated',
+       u.email, crypt('demo1234', gen_salt('bf')), now(),
+       '{"provider":"email","providers":["email"]}', '{}', now(), now()
+from u
+on conflict (id) do nothing;
+
+with u(id, email) as (values
+  ('99999999-9999-4999-8999-9999999999aa'::uuid,'admin@visionmate.demo'))
+insert into auth.identities
+  (id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+select gen_random_uuid(), u.id::text, u.id,
+       jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true),
+       'email', now(), now(), now()
+from u
+on conflict do nothing;
+
+insert into public.profiles
+  (id, name, age, city, gender, seeking, headline, bio, role)
+values
+ ('99999999-9999-4999-8999-9999999999aa','Admin',35,'Atlanta, GA','Non-binary','everyone',
+  'Visionmate moderation','Keeps the community safe.','super')
+on conflict (id) do update set role = 'super';
+
+-- ---------- a sample open report so the moderation queue has content ----------
+insert into public.reports (reporter_id, reported_id, reason, note)
+select '66666666-6666-4666-8666-666666666666','44444444-4444-4444-8444-444444444444','content','One of the room photos looks like it has an address visible.'
+where not exists (select 1 from public.reports where reporter_id = '66666666-6666-4666-8666-666666666666');

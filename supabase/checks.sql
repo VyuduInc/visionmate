@@ -104,4 +104,93 @@ begin
 end $$;
 reset role;
 
+-- 6. Multi-level admin: a regular user can edit their profile but CANNOT
+--    self-promote or touch moderation fields; they see only their own reports.
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '99999999-9999-4999-8999-999999999999'::uuid $$;
+set role authenticated;
+do $$
+begin
+  update public.profiles set role='super' where id=auth.uid();
+  raise exception 'regular user was able to self-promote';
+exception when raise_exception then null;
+end $$;
+do $$
+begin
+  update public.profiles set banned=false where id=auth.uid();
+  raise exception 'regular user was able to touch moderation fields';
+exception when raise_exception then null;
+end $$;
+update public.profiles set headline='ok' where id=auth.uid();
+do $$
+declare n int;
+begin
+  select count(*) into n from public.reports;
+  if n <> 1 then raise exception 'regular user should see only their own report, got %', n; end if;
+end $$;
+reset role;
+
+-- 7. Super admin: reads the full report queue, promotes a mod, bans a user,
+--    and writes the audit trail.
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '99999999-9999-4999-8999-9999999999aa'::uuid $$;
+set role authenticated;
+do $$
+declare n int;
+begin
+  select count(*) into n from public.reports;
+  if n < 2 then raise exception 'staff should see all reports, got %', n; end if;
+end $$;
+update public.profiles set role='mod' where id='22222222-2222-4222-8222-222222222222';
+update public.profiles set banned=true, ban_reason='check ban' where id='99999999-9999-4999-8999-999999999999';
+update public.profiles set banned=true, ban_reason='check ban' where id='55555555-5555-4555-8555-555555555555';
+insert into public.admin_actions(actor_id,target_id,action)
+  values (auth.uid(),'99999999-9999-4999-8999-999999999999','ban');
+reset role;
+
+-- 8. A mod (not super) can ban — but cannot change anyone's role.
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '22222222-2222-4222-8222-222222222222'::uuid $$;
+set role authenticated;
+update public.profiles set suspended_until=now()+interval '7 days'
+  where id='33333333-3333-4333-8333-333333333333';
+do $$
+begin
+  update public.profiles set role='super' where id='33333333-3333-4333-8333-333333333333';
+  raise exception 'mod was able to change a role';
+exception when raise_exception then null;
+end $$;
+reset role;
+
+-- 9. Banned + suspended enforcement: writes are walled off at RLS level, and
+--    neither shows in Discover.
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '99999999-9999-4999-8999-999999999999'::uuid $$;
+set role authenticated;
+do $$
+begin
+  insert into public.subscriptions(subscriber_id,owner_id,type)
+  values (auth.uid(),'44444444-4444-4444-8444-444444444444','support');
+  raise exception 'banned user was able to subscribe';
+exception when insufficient_privilege or raise_exception then null;
+end $$;
+reset role;
+do $$
+declare n int;
+begin
+  select count(*) into n from public.discoverable_profiles
+   where id in ('55555555-5555-4555-8555-555555555555','33333333-3333-4333-8333-333333333333');
+  if n <> 0 then raise exception 'banned/suspended users must not be discoverable, got %', n; end if;
+end $$;
+
+-- restore seed state (run as the seeded super — guards apply to API users)
+create or replace function auth.uid() returns uuid language sql stable as
+  $$ select '99999999-9999-4999-8999-9999999999aa'::uuid $$;
+set role authenticated;
+update public.profiles set role='user' where id='22222222-2222-4222-8222-222222222222';
+update public.profiles set banned=false, ban_reason=null where id='99999999-9999-4999-8999-999999999999';
+update public.profiles set banned=false, ban_reason=null where id='55555555-5555-4555-8555-555555555555';
+update public.profiles set suspended_until=null where id='33333333-3333-4333-8333-333333333333';
+reset role;
+
 select 'all checks passed' as result;

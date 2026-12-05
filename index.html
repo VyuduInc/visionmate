@@ -269,6 +269,14 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:.84rem;font-weight:
 .pin .del.ed2{top:44px}
 .steps .x2{right:36px}
 .prow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.astats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:20px}
+.stat{padding:16px 18px}.stat b{display:block;font:600 1.6rem/1.1 var(--serif)}.stat span{font-size:.78rem;color:var(--muted)}
+.arow{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.arow:last-child{border-bottom:0}.aacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
+.alog{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.86rem}.alog span{margin-left:auto;color:var(--muted);font-size:.78rem}
+.admst{display:inline-block;font-size:.68rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--best-bg,rgba(110,127,94,.15));color:var(--best)}
+.admst.banned{background:rgba(178,60,60,.14);color:#B23C3C}.admst.sus{background:rgba(197,139,63,.16);color:#9A6B25}.admst.r{background:var(--line);color:var(--muted)}
+.rolepick{display:inline-flex;gap:4px}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .check{display:flex;flex-direction:column;gap:8px}
 .check div{display:flex;align-items:center;gap:10px;font-size:.9rem}
@@ -835,6 +843,7 @@ const shots=(f,bgs)=>[{s:'portrait',...f,bg:bgs[0]},{s:'portrait',...f,park:true
 const pin=(cat,s,title,note,r=1,extra={})=>({id:'p'+Math.random().toString(36).slice(2,8),cat,img:s?{s,...extra}:null,title,note,r});
 function seed(){return applyStand({
  me:{id:'me',name:'Jordan',age:31,city:'Austin, TX',gender:'Man',seeking:'Women',
+  role:'super',
   headline:'Leaving agency life to run my own furniture studio. Saving for a house with a workshop out back.',
   bio:'Product designer by day, woodworker by night. I make dining tables for friends and I am slowly turning that into a real business. Sundays are for farmers markets and long bike rides.',
   headshots:shots({skin:'#D8A47F',hair:'#3A2A20',hs:'short',shirt:'#2F5D8A',beard:true},['#DDE8F5','#F1E4D3']),
@@ -943,15 +952,31 @@ const KEY='visionmate-proto-v2';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.me)S=seed();else applyStand(S);
+if(!(VM.db&&VM.db.enabled)&&S.me.role===undefined)S.me.role='super';  // demo previews the console
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(VM.db&&VM.db.enabled)VM.db.push(S)}
 const ui={fmoney:'any',fgoals:'any',fage:'any',filter:'all',show:'everyone',boardCat:'all',ptab:'vision',shot:0,newPin:null,typing:null,q:'',loading:false};
 const person=id=>S.people.find(p=>p.id===id);
 const app=document.getElementById('app');
 
 /* ---------- nav ---------- */
+const isStaff=()=>['mod','super'].includes(S.me.role||'user');
+async function loadAdminData(){
+  if(VM.db&&VM.db.enabled&&VM.db.user){ui.adm=await VM.db.loadAdmin()}
+  else{
+    const users=[{id:'me',name:S.me.name+' (you)',age:S.me.age,city:S.me.city,role:S.me.role||'super',status:'active',when:'today'},
+      ...S.people.map(p=>({id:p.id,name:p.name,age:p.age,city:p.city,role:'user',status:'active',when:'demo'}))];
+    ui.adm={users,
+      reports:[{id:'demo-r1',reporter:'Jasmine',reported:'Marcus',reported_id:S.people[3]&&S.people[3].id,reason:'content',note:'A room photo may show a street number on the mailbox.',status:'open',when:'today'}],
+      photos:[],log:[{actor:S.me.name,target:'—',action:'role → super',when:'today'}],
+      stats:{users:users.length,active:users.length,banned:0,suspended:0,staff:1,newWeek:users.length,openReports:1,pendingPhotos:0,conversations:Object.keys(S.chats||{}).length,messages:0}};
+    ui.adm.openReports=ui.adm.reports;
+  }
+  render();
+}
 function renderNav(route){
   const interest=S.subscribers.filter(s=>s.type==='interest').length;
   const items=[['home','Home'],['discover','Discover'],null,['board','My vision board'],['timeline','My timelines'],['profile','My profile'],null,['subscribers','Subscribers',interest],['messages','Messages'],['notes','Prototype notes']];
+  if(isStaff())items.push(['admin','Admin']);
   const base=route.split('-')[0];
   const map={p:'discover',chat:'messages',preview:'profile'};
   const cur=map[base]||base;
@@ -1255,6 +1280,45 @@ function vHome(){
    </div></div>`;
 }
 
+function vAdmin(){
+  if(!isStaff())return '<p class="empty">Not allowed.</p>';
+  const a=ui.adm;
+  if(!a){loadAdminData();return '<div class="loader"><div><i class="sp"></i><p>Loading console…</p></div></div>'}
+  const tab=ui.atab||'overview';
+  const tabs=[['overview','Overview'],['reports','Reports'+(a.openReports.length?` · ${a.openReports.length}`:'')],['photos','Photo review'+(a.photos.length?` · ${a.photos.length}`:'')],['users','Members'],['log','Audit log']];
+  const stat=(l,v)=>`<div class="panel stat"><b>${v}</b><span>${l}</span></div>`;
+  const stChip=u=>u.status==='banned'?'<span class="admst banned">banned</span>':u.status==='suspended'?'<span class="admst sus">suspended</span>':'<span class="admst ok">active</span>';
+  const roleChip=u=>`<span class="admst r">${u.role}</span>`;
+  let body='';
+  if(tab==='overview'){
+    body=`<div class="astats">${stat('Members',a.stats.users)}${stat('Active',a.stats.active)}${stat('New this week',a.stats.newWeek)}${stat('Open reports',a.stats.openReports)}${stat('Photos in review',a.stats.pendingPhotos)}${stat('Suspended',a.stats.suspended)}${stat('Banned',a.stats.banned)}${stat('Staff',a.stats.staff)}</div>
+    <section class="panel"><h2>Recent admin actions</h2>${a.log.slice(0,8).map(l=>`<div class="alog"><b>${esc(l.actor)}</b> ${esc(l.action)} → ${esc(l.target)} <span>${l.when}</span></div>`).join('')||'<p class="empty">No actions yet.</p>'}</section>`;
+  } else if(tab==='reports'){
+    body=`<section class="panel"><h2>Report queue</h2>
+     ${a.reports.map(r=>`<div class="arow"><div style="min-width:0"><b>${esc(r.reported)}</b> reported by ${esc(r.reporter)} <span class="tag">${esc(r.reason)}</span>${r.note?`<p class="nt">${esc(r.note)}</p>`:''}<p class="nt">${r.when} · ${r.status}</p></div>
+      ${r.status==='open'?`<div class="aacts"><button class="btn sm" data-act="admrep" data-id="${r.id}" data-v="resolved">Resolve</button><button class="btn ghost sm" data-act="admrep" data-id="${r.id}" data-v="dismissed">Dismiss</button><button class="btn dark sm" data-act="admus" data-id="${r.reported_id}" data-v="ban">Ban user</button></div>`:''}</div>`).join('')||'<p class="empty">Queue is clear.</p>'}</section>`;
+  } else if(tab==='photos'){
+    body=`<section class="panel"><h2>Photos awaiting review</h2><p class="nt">Room photos only go live once approved.</p>
+     <div class="slots wide">${a.photos.map(p=>`<div class="slot">${art(p.spec,p.caption||'')}<div class="aacts" style="position:absolute;inset:auto 6px 6px;justify-content:center"><button class="btn sm dark" data-act="admphoto" data-id="${p.id}" data-o="${p.owner_id}" data-v="approved">Approve</button><button class="btn ghost sm" data-act="admphoto" data-id="${p.id}" data-o="${p.owner_id}" data-v="rejected">Reject</button></div></div>`).join('')||'<p class="empty" style="grid-column:1/-1">Nothing pending.</p>'}</div></section>`;
+  } else if(tab==='users'){
+    const q=(ui.uq||'').toLowerCase();
+    body=`<section class="panel"><h2>Members</h2>
+     <input type="text" id="usearch" data-uq value="${esc(ui.uq||'')}" placeholder="Search members…" aria-label="Search members" style="width:100%;margin-bottom:10px">
+     ${a.users.filter(u=>!q||u.name.toLowerCase().includes(q)).map(u=>`<div class="arow"><div style="min-width:0"><b>${esc(u.name)}</b>${u.age?` ${u.age}`:''}${u.city?', '+esc(u.city):''} ${roleChip(u)} ${stChip(u)}${u.ban_reason?`<p class="nt">${esc(u.ban_reason)}</p>`:''}<p class="nt">Joined ${u.when}</p></div>
+      <div class="aacts">
+       ${u.status!=='active'?`<button class="btn sm" data-act="admus" data-id="${u.id}" data-v="unban">Restore</button>`:''}
+       ${u.status==='active'?`<button class="btn ghost sm" data-act="admus" data-id="${u.id}" data-v="s7">Suspend 7d</button><button class="btn ghost sm" data-act="admus" data-id="${u.id}" data-v="s30">Suspend 30d</button>`:''}
+       ${u.status!=='banned'?`<button class="btn dark sm" data-act="admus" data-id="${u.id}" data-v="ban">Ban</button>`:''}
+       ${S.me.role==='super'&&u.id!=='me'&&u.id!==S.me.id?`<span class="rolepick">${['user','mod','super'].map(r=>`<button class="chip ${u.role===r?'on':''}" data-act="admrole" data-id="${u.id}" data-v="${r}">${r}</button>`).join('')}</span>`:''}
+      </div></div>`).join('')||'<p class="empty">No members found.</p>'}</section>`;
+  } else {
+    body=`<section class="panel"><h2>Audit log</h2>${a.log.map(l=>`<div class="alog"><b>${esc(l.actor)}</b> ${esc(l.action)} → ${esc(l.target)} <span>${l.when}</span></div>`).join('')||'<p class="empty">Nothing logged.</p>'}</section>`;
+  }
+  return `<div class="head"><div><span class="eyebrow">Staff</span><h1>Moderation console</h1><p>Signed in as ${esc(S.me.name)} — ${S.me.role}.</p></div></div>
+   <div class="seg" style="margin-bottom:16px;flex-wrap:wrap">${tabs.map(([k,l])=>`<button data-act="atab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
+   ${body}`;
+}
+
 /* ---------- router ---------- */
 let lastRoute='';
 function vAuth(){
@@ -1271,7 +1335,8 @@ function vAuth(){
     <label class="f">Password<input id="au-pass" type="password" autocomplete="current-password" placeholder="••••••••"></label>
     ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
     <div class="acts"><button class="btn ghost" data-act="authback">Back</button><button class="btn dark" data-act="authpwin">Sign in</button></div>
-    <p style="font-size:.82rem;color:var(--muted);margin-top:12px">Demo accounts: maya@visionmate.demo / demo1234 — also daniel, priya, marcus, elena, jasmine, theo, aisha.</p>`
+    <p style="margin-top:10px"><button class="btn ghost sm" data-act="forgotpw">Forgot password?</button></p>
+    <p style="font-size:.82rem;color:var(--muted);margin-top:12px">Demo accounts: maya@visionmate.demo / demo1234 — also daniel, priya, marcus, elena, jasmine, theo, aisha. Staff console: admin@visionmate.demo.</p>`
    :`
     <label class="f">Email<input id="au-email" type="email" autocomplete="email" value="${esc(a.email)}" placeholder="you@example.com"></label>
     ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
@@ -1282,6 +1347,11 @@ function vAuth(){
 function render(){
   if(ui.loading){app.innerHTML='<div class="loader"><div><i class="sp"></i><p>Loading your world…</p></div></div>';return}
   if(VM.db&&VM.db.enabled&&VM.db.needsAuth()&&!ui.demo){app.innerHTML=vAuth();renderNav('auth');return}
+  if(VM.db&&VM.db.enabled&&S.me&&(S.me.banned||(S.me.suspendedUntil&&S.me.suspendedUntil>Date.now()))){
+    app.innerHTML=`<div class="head"><div><span class="eyebrow">Account status</span><h1>Your account is suspended</h1>
+     <p>${S.me.banned?'This account has been permanently banned from Visionmate.':`Suspended until ${new Date(S.me.suspendedUntil).toLocaleDateString()}.`} ${S.me.banReason?`Reason: ${esc(S.me.banReason)}.`:''} If you believe this is a mistake, reply to your sign-in email.</p>
+     <button class="btn dark" data-act="signout">Sign out</button></div></div>`;
+    renderNav('auth');return}
   const route=(location.hash||'#welcome').slice(1)||'welcome';
   document.body.classList.toggle('splash',route==='welcome'||route==='start');
   if(route!==lastRoute){ui.shot=0;if(!route.startsWith('p-')&&route!=='preview')ui.ptab='vision';}
@@ -1290,7 +1360,7 @@ function render(){
   if(route.startsWith('p-'))html=vPerson(route.slice(2));
   else if(route==='preview')html=vPerson(null,true);
   else if(route.startsWith('chat-'))html=vMessages(route.slice(5));
-  else html=({start:vStart,welcome:vWelcome,home:vHome,discover:vDiscover,board:vBoard,timeline:vTimeline,profile:vProfile,subscribers:vSubs,messages:()=>vMessages(null),notes:vNotes}[route]||vDiscover)();
+  else html=({start:vStart,welcome:vWelcome,home:vHome,discover:vDiscover,board:vBoard,timeline:vTimeline,profile:vProfile,subscribers:vSubs,messages:()=>vMessages(null),notes:vNotes,admin:vAdmin}[route]||vDiscover)();
   app.innerHTML=html;
   if(route!==lastRoute)window.scrollTo(0,0);
   lastRoute=route;
@@ -1418,6 +1488,25 @@ document.addEventListener('click',e=>{
    case 'editpin':{const x=S.myPins.find(p=>p.id===el.dataset.id);if(!x)break;ui.newPin={type:x.img?'photo':'note',cat:x.cat,img:x.img||{s:'house'},title:x.title,note:x.note||'',r:x.r||1.2,editId:x.id};pinModal();break}
    case 'editstep':{const s=S.myTimeline[el.dataset.k][+el.dataset.i];ui.editStep={k:el.dataset.k,i:+el.dataset.i,w:s.w,t:s.t,n:s.n,p:s.p};render();break}
    case 'cancelstep':delete ui.editStep;render();break;
+   case 'atab':ui.atab=v;render();break;
+   case 'forgotpw':{const em=(document.getElementById('au-email')||{}).value||'';if(!em){toast('Enter your email first');break}VM.db.resetPassword(em).then(e=>toast(e||'Password reset email sent'));break}
+   case 'admrep':{const id=el.dataset.id,st=v;
+     if(VM.db&&VM.db.enabled){VM.db.adminResolveReport(id,st).then(e=>{if(e)return toast(e);toast('Report '+st);ui.adm=null;loadAdminData()})}
+     else{const r=ui.adm.reports.find(x=>x.id===id);if(r)r.status=st;ui.adm.openReports=ui.adm.reports.filter(x=>x.status==='open');ui.adm.stats.openReports=ui.adm.openReports.length;toast('Report '+st);render()}
+     break}
+   case 'admus':{const id=el.dataset.id,st=v;
+     const fields=st==='ban'?{banned:true,suspended_until:null,ban_reason:'Banned by moderation'}:st==='s7'?{banned:false,suspended_until:new Date(Date.now()+7*864e5).toISOString()}:st==='s30'?{banned:false,suspended_until:new Date(Date.now()+30*864e5).toISOString()}:{banned:false,suspended_until:null,ban_reason:null};
+     if(VM.db&&VM.db.enabled){VM.db.adminSetStatus(id,fields).then(e=>{if(e)return toast(e);toast('Member updated');ui.adm=null;loadAdminData()})}
+     else{const u=ui.adm.users.find(x=>x.id===id);if(u)u.status=st==='ban'?'banned':st==='unban'?'active':'suspended';toast('Member updated');render()}
+     break}
+   case 'admrole':{if(S.me.role!=='super'){toast('Only a super admin can change roles');break}
+     if(VM.db&&VM.db.enabled){VM.db.adminSetRole(el.dataset.id,v).then(e=>{if(e)return toast(e);toast('Role updated');ui.adm=null;loadAdminData()})}
+     else{const u=ui.adm.users.find(x=>x.id===el.dataset.id);if(u)u.role=v;toast('Role updated');render()}
+     break}
+   case 'admphoto':{const id=el.dataset.id,st=v,o=el.dataset.o;
+     if(VM.db&&VM.db.enabled){VM.db.adminPhoto(id,st,o).then(e=>{if(e)return toast(e);toast(st==='approved'?'Photo approved':'Photo rejected');ui.adm=null;loadAdminData()})}
+     else{ui.adm.photos=ui.adm.photos.filter(p=>p.id!==id);ui.adm.stats.pendingPhotos--;toast(st==='approved'?'Photo approved':'Photo rejected');render()}
+     break}
    case 'addprompt':(S.me.prompts||(S.me.prompts=[])).push(['','']);save();render();break;
    case 'delprompt':S.me.prompts.splice(+el.dataset.i,1);save();render();break;
    case 'delimg':S.me[el.dataset.k].splice(+el.dataset.i,1);save();render();break;
@@ -1443,7 +1532,8 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.dataset.q!==undefined){ui.q=t.value;render();const f=document.getElementById('dsearch');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length)}}});
+  if(t.dataset.q!==undefined){ui.q=t.value;render();const f=document.getElementById('dsearch');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length)}}
+  if(t.dataset.uq!==undefined){ui.uq=t.value;render();const f=document.getElementById('usearch');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length)}}});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.act&&!/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();e.target.click()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.filt){ui[t.dataset.filt]=t.value;render()}
