@@ -616,9 +616,8 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 @keyframes orbx{to{transform:translate3d(5vmax,-4vmax,0) scale(1.08)}}
 /* entrance motion — skipped on .msgs/.bub where realtime re-renders */
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.pcard,.card,.tile,.panel,.tl,.sub,.pin,.st,.prompt,.living figure,.pl,.subbox,.lock,.sheet,.gcard,.feed .it,.banner,.fsel{animation:rise .5s var(--ease) both}
-.grid>*:nth-child(2){animation-delay:.05s}.grid>*:nth-child(3){animation-delay:.1s}.grid>*:nth-child(4){animation-delay:.15s}.grid>*:nth-child(5){animation-delay:.2s}.grid>*:nth-child(6){animation-delay:.25s}.grid>*:nth-child(n+7){animation-delay:.3s}
-.feed .it:nth-child(2){animation-delay:.05s}.feed .it:nth-child(3){animation-delay:.1s}.feed .it:nth-child(4){animation-delay:.15s}.feed .it:nth-child(n+5){animation-delay:.2s}
+/* content blocks now reveal on scroll (see .rv / setupFX) — rise stays for
+   splash, hero, onboarding and modals which always open above the fold */
 .s-grid h1,.s-lede,.s-chips,.s-ctas{animation:rise .7s var(--ease) both}
 .s-lede{animation-delay:.12s}.s-chips{animation-delay:.22s}.s-ctas{animation-delay:.3s}
 .hero h1,.hero .lede,.hero .ctas{animation:rise .7s var(--ease) both}
@@ -739,6 +738,39 @@ body.splash .tabbar{display:none}
   .scrim{place-items:end center;padding:0}
   .dialog{width:100%;max-height:88dvh;border-radius:26px 26px 0 0;padding:18px 20px calc(16px + env(safe-area-inset-bottom,0px))}
   .dialog::before{content:'';display:block;width:36px;height:4px;border-radius:999px;background:var(--line);margin:0 auto 4px;flex:none}
+}
+
+/* ===== v9 motion: scroll-driven, physics-feel ===== */
+html{scroll-behavior:smooth}
+/* reveal-on-scroll: setupFX tags elements .rv, the observer adds .in when they
+   enter the viewport — the page builds as you travel it instead of all at once */
+.rv{opacity:0;transform:translateY(18px) scale(.995)}
+.rv.in{opacity:1;transform:none;transition:opacity .55s var(--ease) var(--d,0ms),transform .55s var(--ease) var(--d,0ms)}
+/* route changes crossfade through the View Transitions API */
+::view-transition-old(root){animation:vto .2s ease both}
+::view-transition-new(root){animation:vti .34s var(--ease) both}
+@keyframes vto{to{opacity:0}}
+@keyframes vti{from{opacity:0;transform:translateY(12px)}}
+/* the header picks up a shadow once content is passing under it */
+.top{transition:box-shadow .3s ease}
+body.scrolled .top{box-shadow:0 10px 30px rgba(46,30,64,.10)}
+/* tab bar slides away as you scroll down, returns the moment you reverse */
+.tabbar{transition:transform .38s var(--ease)}
+body.tabhide .tabbar{transform:translateY(calc(100% + env(safe-area-inset-bottom,0px)))}
+/* person tabs ride under the header on long boards */
+.tabs{position:sticky;top:calc(60px + env(safe-area-inset-top,0px));z-index:4;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+/* horizontal rails snap instead of free-rolling */
+.seg,.nav{scroll-snap-type:x proximity}
+.seg>*,.nav>*{scroll-snap-align:start}
+/* scrolling stays inside the thing you're touching — no body chain-drag */
+.dialog,.bubs,.msgs{overscroll-behavior:contain}
+.nav,.seg{overscroll-behavior-x:contain}
+/* the sheet follows the finger during a drag-dismiss */
+.dialog{transition:transform .3s var(--ease)}
+.dialog.drag,.scrim.drag{transition:none}
+@media (prefers-reduced-motion:reduce){
+  .rv{opacity:1;transform:none}
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
 }
 </style>
 
@@ -1439,12 +1471,38 @@ function render(){
   else if(route==='preview')html=vPerson(null,true);
   else if(route.startsWith('chat-'))html=vMessages(route.slice(5));
   else html=({start:vStart,welcome:vWelcome,home:vHome,discover:vDiscover,board:vBoard,timeline:vTimeline,profile:vProfile,subscribers:vSubs,messages:()=>vMessages(null),notes:vNotes,admin:vAdmin}[route]||vDiscover)();
-  app.innerHTML=html;
-  if(route!==lastRoute)window.scrollTo(0,0);
-  lastRoute=route;
-  const b=document.getElementById('bubbles');if(b)b.scrollTop=b.scrollHeight;
+  const changed=route!==lastRoute;
+  const swap=()=>{
+    app.innerHTML=html;
+    if(changed){window.scrollTo(0,0);document.body.classList.remove('tabhide')}
+    lastRoute=route;
+    const b=document.getElementById('bubbles');if(b)b.scrollTop=b.scrollHeight;
+    setupFX();
+  };
+  if(changed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(swap);
+  else swap();
 }
 window.addEventListener('hashchange',render);
+
+/* ---------- scroll-driven motion ---------- */
+const io='IntersectionObserver'in window?new IntersectionObserver(es=>{
+  let n=0;
+  es.forEach(e=>{if(e.isIntersecting){e.target.style.setProperty('--d',(n++*45)+'ms');e.target.classList.add('in');io.unobserve(e.target)}})
+},{rootMargin:'0px 0px -6%',threshold:.05}):null;
+const RV_SEL='.card,.pcard,.tile,.panel,.tl,.sub,.pin,.prompt,.living figure,.pl,.subbox,.lock,.gcard,.feed .it,.banner,.fsel,.st,.stat,.clstep,.arow,.sheet';
+function setupFX(){if(!io)return;app.querySelectorAll(RV_SEL).forEach(el=>{if(el.closest('.bubs'))return;el.classList.add('rv');io.observe(el)})}
+let lastY=0,sTick=false;
+addEventListener('scroll',()=>{if(sTick)return;sTick=true;requestAnimationFrame(()=>{
+  sTick=false;const y=scrollY;
+  document.body.classList.toggle('scrolled',y>10);
+  if(innerWidth<=700){
+    if(y>lastY+4&&y>140)document.body.classList.add('tabhide');
+    else if(y<lastY-4||y<=140)document.body.classList.remove('tabhide');
+  }
+  const bg=document.querySelector('.ph-bg');
+  if(bg){const r=bg.parentElement.getBoundingClientRect();bg.style.transform=`translateY(${Math.min(90,Math.max(0,-r.top*.22))}px) scale(1.2)`}
+  lastY=y;
+})},{passive:true});
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;render()});
 window.addEventListener('appinstalled',()=>{deferredInstall=null;render()});
@@ -1459,7 +1517,14 @@ function toast(t,label,fn){const el=document.getElementById('toast');toastAct=fn
 let toastAct=null;
 const modal=document.getElementById('modal');
 let lastFocus=null;
-function openModal(html){lastFocus=document.activeElement;modal.innerHTML=`<div class="scrim" data-act="closebg"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${html.replace('<h2','<h2 id="dlg-t"')}</div></div>`;modal.hidden=false;const f=modal.querySelector('input,textarea,button');if(f)f.focus()}
+function openModal(html){lastFocus=document.activeElement;modal.innerHTML=`<div class="scrim" data-act="closebg"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${html.replace('<h2','<h2 id="dlg-t"')}</div></div>`;modal.hidden=false;const f=modal.querySelector('input,textarea,button');if(f)f.focus();
+  const dlg=modal.querySelector('.dialog'),scr=modal.querySelector('.scrim');
+  let y0=0,dy=0,drag=false;
+  dlg.addEventListener('pointerdown',e=>{if(innerWidth>700||e.clientY-dlg.getBoundingClientRect().top>44)return;drag=true;y0=e.clientY;dy=0;dlg.classList.add('drag');scr.classList.add('drag');dlg.setPointerCapture(e.pointerId)});
+  dlg.addEventListener('pointermove',e=>{if(!drag)return;dy=Math.max(0,e.clientY-y0);dlg.style.transform=`translateY(${dy}px)`;scr.style.background=`rgba(15,12,22,${.5*(1-Math.min(dy/320,1))})`});
+  const end=()=>{if(!drag)return;drag=false;dlg.classList.remove('drag');scr.classList.remove('drag');if(dy>110)closeModal();else{dlg.style.transform='';scr.style.background=''}};
+  dlg.addEventListener('pointerup',end);dlg.addEventListener('pointercancel',end);
+}
 function closeModal(){modal.hidden=true;modal.innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal()});
 modal.addEventListener('keydown',e=>{if(e.key!=='Tab'||modal.hidden)return;const els=[...modal.querySelectorAll('button,input,textarea,select,a[href]')].filter(x=>!x.disabled&&x.offsetParent);if(!els.length)return;const i=els.indexOf(document.activeElement);if(e.shiftKey&&i<=0){els.at(-1).focus();e.preventDefault()}else if(!e.shiftKey&&i===els.length-1){els[0].focus();e.preventDefault()}});
