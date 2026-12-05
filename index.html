@@ -697,6 +697,41 @@ body{-webkit-tap-highlight-color:transparent}
 main{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 }
 body.splash .tabbar{display:none}
+
+/* ===== v8 fit-and-finish ===== */
+/* mobile top nav: brand + horizontally scrollable links — every item stays
+   reachable instead of truncating (the tab bar still does the heavy lifting) */
+@media (max-width:700px){
+  .top .wrap{flex-direction:row;align-items:center;gap:10px;padding-block:8px}
+  .nav{overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(90deg,#000 86%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent)}
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{padding:7px 10px;font-size:.84rem}
+}
+/* the demo notice: a slim strip, not a blob */
+.banner{border-radius:14px;padding:9px 14px}
+/* segmented controls never wrap mid-label — they scroll instead */
+.seg button{white-space:nowrap}
+@media (max-width:700px){
+  .seg{overflow-x:auto;scrollbar-width:none;max-width:100%;flex-shrink:0}
+  .seg::-webkit-scrollbar{display:none}
+  .seg button{flex:none;padding:6px 14px}
+}
+/* person hero: name above the badge row — no collision at any width */
+.big .ov{flex-direction:column;align-items:flex-start;gap:8px}
+/* splash accent: reads as an intentional ghost, not a rendering smear */
+.blurline{filter:blur(2px);opacity:.4}
+/* toasts clear the tab bar */
+@media (max-width:700px){.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+/* admin rows stack vertically on phones instead of overlapping */
+@media (max-width:700px){.arow{flex-direction:column;gap:10px}.aacts{justify-content:flex-start}}
+/* messages list hugs content on phones (was a fixed-height empty card) */
+@media (max-width:700px){.msgs:not(.has){height:auto;min-height:0}}
+/* mobile dialogs are bottom sheets — the native feel */
+@media (max-width:700px){
+  .scrim{place-items:end center;padding:0}
+  .dialog{width:100%;max-height:88dvh;border-radius:26px 26px 0 0;padding:18px 20px calc(16px + env(safe-area-inset-bottom,0px))}
+  .dialog::before{content:'';display:block;width:36px;height:4px;border-radius:999px;background:var(--line);margin:0 auto 4px;flex:none}
+}
 </style>
 
 <div class="aura" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -1315,7 +1350,7 @@ function vAdmin(){
     body=`<section class="panel"><h2>Audit log</h2>${a.log.map(l=>`<div class="alog"><b>${esc(l.actor)}</b> ${esc(l.action)} → ${esc(l.target)} <span>${l.when}</span></div>`).join('')||'<p class="empty">Nothing logged.</p>'}</section>`;
   }
   return `<div class="head"><div><span class="eyebrow">Staff</span><h1>Moderation console</h1><p>Signed in as ${esc(S.me.name)} — ${S.me.role}.</p></div></div>
-   <div class="seg" style="margin-bottom:16px;flex-wrap:wrap">${tabs.map(([k,l])=>`<button data-act="atab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
+   <div class="seg" style="margin-bottom:16px">${tabs.map(([k,l])=>`<button data-act="atab" data-v="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
    ${body}`;
 }
 
@@ -1394,7 +1429,7 @@ function pinModal(){
    <div class="seg" role="group" aria-label="Pin type"><button data-act="ptype" data-v="photo" class="${n.type==='photo'?'on':''}">Photo</button><button data-act="ptype" data-v="note" class="${n.type==='note'?'on':''}">Written note</button></div>
    <label class="f">Category<div class="seg">${Object.entries(CATS).map(([k,l])=>`<button type="button" data-act="pcat" data-v="${k}" class="${n.cat===k?'on':''}">${l}</button>`).join('')}</div></label>
    ${n.type==='photo'?`<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:.84rem;font-weight:600;color:var(--muted)">Photo <span style="font-weight:400">Upload your own, or pick a sample image.</span>
-     <div class="swatches"><button data-act="upload" data-k="pin" class="${n.img&&n.img.src?'on':''}" style="display:grid;place-items:center;font-size:.72rem;font-weight:600;color:var(--muted)">${n.img&&n.img.src?art(n.img,''):'Upload'}</button>${PIN_SCENES.map(s=>`<button data-act="pscene" data-v="${s}" class="${n.img&&n.img.s===s?'on':''}" aria-label="${s}">${art({s},'')}</button>`).join('')}</div></div>`:''}
+     <div class="swatches"><button data-act="upload" data-k="pin" class="${n.img&&n.img.src?'on':''}" aria-label="Upload a photo" style="display:grid;place-items:center;font-size:1.15rem;color:var(--muted)">${n.img&&n.img.src?art(n.img,''):'+'}</button>${PIN_SCENES.map(s=>`<button data-act="pscene" data-v="${s}" class="${n.img&&n.img.s===s?'on':''}" aria-label="${s}">${art({s},'')}</button>`).join('')}</div></div>`:''}
    <label class="f">${n.type==='photo'?'Title':'Your note'}<input type="text" id="np-title" value="${esc(n.title)}" placeholder="${n.type==='photo'?'A house with a wraparound porch':'Make fewer things, make them last.'}"></label>
    <label class="f">${n.type==='photo'?'Why it matters (optional)':'Context (optional)'}<textarea id="np-note" placeholder="A sentence or two">${esc(n.note)}</textarea></label>
    <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn dark" data-act="savepin">${n.editId?'Save pin':'Pin it'}</button></div>`);
