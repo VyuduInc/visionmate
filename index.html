@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F6F1F7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><script src="config.js"></script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F6F1F7"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="db.js"></script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Visionmate Prototype</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -809,7 +809,7 @@ const KEY='visionmate-proto-v2';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.me)S=seed();else applyStand(S);
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(VM.db&&VM.db.enabled)VM.db.push(S)}
 const ui={fmoney:'any',fgoals:'any',filter:'all',show:'everyone',boardCat:'all',ptab:'vision',shot:0,newPin:null,typing:null};
 const person=id=>S.people.find(p=>p.id===id);
 const app=document.getElementById('app');
@@ -821,7 +821,7 @@ function renderNav(route){
   const base=route.split('-')[0];
   const map={p:'discover',chat:'messages',preview:'profile'};
   const cur=map[base]||base;
-  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('');
+  document.getElementById('nav').innerHTML=items.map(i=>i?`<a href="#${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}${i[2]?`<span class="badge">${i[2]}</span>`:''}</a>`:'<span class="sep"></span>').join('')+(VM.db&&VM.db.enabled&&!VM.db.needsAuth()?'<a href="#" data-act="signout" style="margin-left:auto">Sign out</a>':'');
 }
 
 /* ---------- views ---------- */
@@ -1094,7 +1094,23 @@ function vHome(){
 
 /* ---------- router ---------- */
 let lastRoute='';
+function vAuth(){
+  const a=ui.auth||(ui.auth={stage:'email',email:'',err:''});
+  return `<div class="head"><div><span class="eyebrow">Sign in</span><h1>One code, no password</h1><p>Enter your email and we send you a one-time sign-in code.</p></div></div>
+  <section class="panel" style="max-width:480px">
+   ${a.stage==='email'?`
+    <label class="f">Email<input id="au-email" type="email" autocomplete="email" value="${esc(a.email)}" placeholder="you@example.com"></label>
+    ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
+    <div class="acts"><button class="btn dark" data-act="authsend">Email me a code</button><button class="btn ghost" data-act="authdemo">Browse the demo instead</button></div>`
+   :`
+    <p>We sent a code to <b>${esc(a.email)}</b>. Check your inbox.</p>
+    <label class="f">Sign-in code<input id="au-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456"></label>
+    ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
+    <div class="acts"><button class="btn ghost" data-act="authback">Back</button><button class="btn dark" data-act="authverify">Sign in</button></div>`}
+  </section>`;
+}
 function render(){
+  if(VM.db&&VM.db.enabled&&VM.db.needsAuth()&&!ui.demo){app.innerHTML=vAuth();renderNav('auth');return}
   const route=(location.hash||'#welcome').slice(1)||'welcome';
   document.body.classList.toggle('splash',route==='welcome'||route==='start');
   if(route!==lastRoute){ui.shot=0;if(!route.startsWith('p-')&&route!=='preview')ui.ptab='vision';}
@@ -1181,7 +1197,12 @@ document.addEventListener('click',e=>{
      openModal(`<h2>Show interest in ${esc(p.name)}</h2><p style="color:var(--muted)">You'll appear in ${esc(p.name)}'s private Interest column with your board and photos. Only ${esc(p.name)} can start a conversation, so this note is the one thing you get to say first.</p>
       <label class="f">Your note (optional, 200 characters)<textarea id="int-note" maxlength="200" placeholder="What about ${esc(p.name)}'s vision caught your eye?"></textarea></label>
       <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn int on" data-act="confirmint" data-id="${id}">Send interest</button></div>`);break}
-   case 'confirmint':{const id=el.dataset.id;S.mySubs[id]='interest';save();closeModal();render();toast(`You're in ${person(id).name}'s Interest column`);break}
+   case 'confirmint':{const id=el.dataset.id;S.mySubs[id]='interest';const nt=document.getElementById('int-note');(S.subNotes||(S.subNotes={}))[id]=(nt?nt.value:'').trim();save();closeModal();render();toast(`You're in ${person(id).name}'s Interest column`);break}
+   case 'authsend':{const em=document.getElementById('au-email').value.trim();if(!em)break;ui.auth.email=em;ui.auth.err='';ui.auth.stage='code';render();VM.db.sendCode(em).then(e=>{if(e){ui.auth.stage='email';ui.auth.err=e;render()}});break}
+   case 'authverify':{const c=document.getElementById('au-code').value.trim();if(!c)break;VM.db.verifyCode(ui.auth.email,c).then(async e=>{if(e){ui.auth.err=e;render();return}const ok=await VM.db.loadInto(S);ui.auth=null;VM.db.startMsgPoll(S,render);save();go(ok?'home':'start')});break}
+   case 'authback':ui.auth.stage='email';render();break;
+   case 'authdemo':ui.demo=true;render();break;
+   case 'signout':e.preventDefault();VM.db.signOut();break;
    case 'close':closeModal();break;
    case 'addpin':ui.newPin={type:'photo',cat:ui.boardCat==='all'?'home':ui.boardCat,img:{s:'house'},title:'',note:'',r:1.2};pinModal();break;
    case 'ptype':syncPinFields();ui.newPin.type=v;pinModal();break;
@@ -1197,7 +1218,7 @@ document.addEventListener('click',e=>{
    case 'pass':{const id=el.dataset.id;const i=S.subscribers.findIndex(s=>s.id===id);if(i>-1){S.passed.push(S.subscribers.splice(i,1)[0]);save();render();toast(`${person(id).name} removed quietly`)}break}
    case 'undopass':{const s=S.passed.pop();if(s){S.subscribers.push(s);save();render()}break}
    case 'starter':{const c=document.getElementById('composer');c.value=v;c.focus();break}
-   case 'reset':S=seed();save();ui.filter='all';ui.fmoney='any';ui.fgoals='any';ui.show='everyone';render();toast('Sample data restored');break;
+   case 'reset':if(VM.db&&VM.db.enabled)break;S=seed();save();ui.filter='all';ui.fmoney='any';ui.fgoals='any';ui.show='everyone';render();toast('Sample data restored');break;
   }
 });
 document.addEventListener('change',e=>{const t=e.target;
@@ -1216,12 +1237,22 @@ document.addEventListener('submit',e=>{
     save();render();toast('Playlists saved')}
   if(f.dataset.form==='profile'){Object.assign(S.me,{name:d.name.trim()||S.me.name,age:+d.age||S.me.age,city:d.city.trim(),gender:d.gender,seeking:d.seeking,headline:d.headline.trim(),bio:d.bio.trim()});save();render();toast('Profile saved')}
   if(f.dataset.form==='msg'){const id=f.dataset.id,x=(d.x||'').trim();if(!x)return;S.chats[id].push({f:'me',x});save();
-    const p=person(id);const theirs=S.chats[id].filter(m=>m.f==='them').length;
+    if(VM.db&&VM.db.enabled){render();document.getElementById('composer')?.focus()}
+    else{const p=person(id);const theirs=S.chats[id].filter(m=>m.f==='them').length;
     ui.typing=id;render();document.getElementById('composer')?.focus();
-    setTimeout(()=>{ui.typing=null;S.chats[id].push({f:'them',x:theirs===0&&p.reply?p.reply:replies[theirs%replies.length]});save();if(location.hash==='#chat-'+id){render();document.getElementById('composer')?.focus()}},1400)}
+    setTimeout(()=>{ui.typing=null;S.chats[id].push({f:'them',x:theirs===0&&p.reply?p.reply:replies[theirs%replies.length]});save();if(location.hash==='#chat-'+id){render();document.getElementById('composer')?.focus()}},1400)}}
 });
-render();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+(async()=>{
+  if(VM.db&&VM.db.enabled){
+    await VM.db.boot();
+    if(!VM.db.needsAuth()){
+      await VM.db.loadInto(S);
+      VM.db.startMsgPoll(S,render);
+    }
+  }
+  render();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+})();
 </script>
 
 </body></html>

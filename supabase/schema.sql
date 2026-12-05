@@ -30,6 +30,8 @@ create table public.profiles (
   goals_note    text,
   show_money    boolean not null default true,
   show_goals    boolean not null default true,
+  prompts       jsonb not null default '[]',  -- [[question, answer], ...]
+  music         jsonb,                        -- {spotify:{url,title}, youtube:{url,title}}
   created_at    timestamptz not null default now()
 );
 
@@ -42,6 +44,7 @@ create table public.pins (
   title       text not null,
   note        text,
   image_path  text,             -- storage path in the `pins` bucket
+  meta        jsonb not null default '{}',  -- placeholder-art descriptor while uploads are pending
   aspect      real default 1,
   position    int not null default 0,
   created_at  timestamptz not null default now()
@@ -72,6 +75,7 @@ create table public.photos (
   kind         text not null check (kind in ('headshot','living')),
   storage_path text not null,
   caption      text,
+  meta         jsonb not null default '{}',  -- placeholder-art descriptor while uploads are pending
   status       text not null default 'pending' check (status in ('pending','approved','rejected')),
   position     int not null default 0,
   created_at   timestamptz not null default now()
