@@ -32,6 +32,10 @@ create table public.profiles (
   show_goals    boolean not null default true,
   prompts       jsonb not null default '[]',  -- [[question, answer], ...]
   music         jsonb,                        -- {spotify:{url,title}, youtube:{url,title}}
+  -- "For better or for worse" clauses: {dating,engaged,marriage:fidelity
+  --  repair levels talk|sessions|ladder; fidelity:zero|repair|casebycase; note}
+  clauses       jsonb,
+  show_clauses  boolean not null default true,
   -- moderation: 'user' < 'mod' < 'super'. Role changes are super-only and
   -- ban fields are staff-only — enforced by the guard trigger below, so a
   -- compromised client can't self-promote even though owners update their row.

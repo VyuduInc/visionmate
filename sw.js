@@ -1,4 +1,4 @@
-const CACHE = 'visionmate-v3';
+const CACHE = 'visionmate-v4';
 const FONTS = 'visionmate-fonts-v1';
 const ASSETS = [
   './',
