@@ -1,0 +1,43 @@
+name: db-check
+
+on: [push, pull_request]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax-check JS
+        run: |
+          node --check db.js
+          python3 - <<'PY'
+          import re
+          html = open('index.html').read()
+          scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
+          assert scripts, 'no inline script found'
+          open('/tmp/inline.js','w').write('\n'.join(scripts))
+          PY
+          node --check /tmp/inline.js
+
+      - name: Apply schema + seed + checks
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/test-stubs.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/seed.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/checks.sql

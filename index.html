@@ -672,10 +672,25 @@ const MUSIC={
 const spIcon='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 Q12 7.5 18 10.5" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M7 13 Q12 11.5 16.5 13.8" stroke="#fff" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M8 16.3 Q11.5 15.3 15 17" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
 const ytIcon='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><polygon points="9,7 18,12 9,17" fill="#fff"/></svg>';
 function safeUrl(u){try{const x=new URL(u);return x.protocol==='https:'?x.href:''}catch(e){return ''}}
+function embedUrl(u){
+  try{const x=new URL(u),h=x.hostname;
+    if(h==='open.spotify.com'||h.endsWith('.open.spotify.com')){
+      const m=x.pathname.match(/^\/(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]+)/);
+      if(m)return `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=generator&theme=0`;
+    }
+    if(h==='www.youtube.com'||h==='youtube.com'||h==='m.youtube.com'){
+      if(x.pathname==='/playlist'&&x.searchParams.get('list'))return `https://www.youtube-nocookie.com/embed/videoseries?list=${x.searchParams.get('list')}`;
+      if(x.pathname==='/watch'&&x.searchParams.get('v'))return `https://www.youtube-nocookie.com/embed/${x.searchParams.get('v')}`;
+    }
+    if(h==='youtu.be'&&x.pathname.length>1)return `https://www.youtube-nocookie.com/embed${x.pathname}`;
+  }catch(e){}
+  return '';
+}
 function musicHTML(p,who){
   const m=p.music||{};const cards=[];
-  for(const k of ['spotify','youtube']){const pl=m[k];if(!pl||!pl.url)continue;const url=safeUrl(pl.url);
+  for(const k of ['spotify','youtube']){const pl=m[k];if(!pl||!pl.url)continue;const url=safeUrl(pl.url);const emb=embedUrl(pl.url);
     cards.push(`<div class="pl ${k}"><div class="pl-h"><span class="pl-ic">${k==='spotify'?spIcon:ytIcon}</span><div style="min-width:0"><div class="src">${k==='spotify'?'Spotify playlist':'YouTube playlist'}</div><div class="tt">${esc(pl.title||'My playlist')}</div></div></div>
+    ${emb?`<iframe src="${esc(emb)}" style="width:100%;height:152px;border:0;border-radius:12px;margin:8px 0" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="${esc(pl.title||'Playlist')}"></iframe>`:''}
     ${pl.items&&pl.items.length?`<ol>${pl.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ol>`:''}
     ${url?`<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Open in ${k==='spotify'?'Spotify':'YouTube'} ↗</a>`:''}</div>`)}
   if(!cards.length)return '';
@@ -1043,7 +1058,7 @@ function vStart(){
   const PICK=[['house','A home of my own','home'],['farmhouse','Land and a porch','home'],['loft','City loft','home'],['kitchen','A big kitchen','home'],['office','My own business','career'],['workshop','Make things','career'],['grad','Finish my degree','career'],['bakery','Open a shop','career'],['mountains','Travel far','dreams'],['beach','Live by the water','dreams'],['family','A family','dreams'],['dog','A dog','dreams']];
   let body='';
   if(o.step===1)body=`<h1>Begin with you</h1><p class="sub2">A name and an email. Your vision does the rest of the talking.</p>
-    <div class="sso"><button class="btn" data-act="obnext">Continue with Apple</button><button class="btn" data-act="obnext">Continue with Google</button></div>
+    <div class="sso"><button class="btn" data-act="oauth" data-v="apple">Continue with Apple</button><button class="btn" data-act="oauth" data-v="google">Continue with Google</button></div>
     <div class="or">OR</div>
     <label class="f">Name<input type="text" id="ob-name" value="${esc(o.name)}" placeholder="Your first name"></label>
     <label class="f">Email<input type="text" id="ob-email" value="${esc(o.email)}" placeholder="name@example.com" inputmode="email"></label>`;
@@ -1098,15 +1113,22 @@ function vAuth(){
   const a=ui.auth||(ui.auth={stage:'email',email:'',err:''});
   return `<div class="head"><div><span class="eyebrow">Sign in</span><h1>One code, no password</h1><p>Enter your email and we send you a one-time sign-in code.</p></div></div>
   <section class="panel" style="max-width:480px">
-   ${a.stage==='email'?`
-    <label class="f">Email<input id="au-email" type="email" autocomplete="email" value="${esc(a.email)}" placeholder="you@example.com"></label>
-    ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
-    <div class="acts"><button class="btn dark" data-act="authsend">Email me a code</button><button class="btn ghost" data-act="authdemo">Browse the demo instead</button></div>`
-   :`
+   ${a.stage==='code'?`
     <p>We sent a code to <b>${esc(a.email)}</b>. Check your inbox.</p>
     <label class="f">Sign-in code<input id="au-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456"></label>
     ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
-    <div class="acts"><button class="btn ghost" data-act="authback">Back</button><button class="btn dark" data-act="authverify">Sign in</button></div>`}
+    <div class="acts"><button class="btn ghost" data-act="authback">Back</button><button class="btn dark" data-act="authverify">Sign in</button></div>`
+   :a.stage==='password'?`
+    <label class="f">Email<input id="au-email" type="email" autocomplete="email" value="${esc(a.email)}" placeholder="you@example.com"></label>
+    <label class="f">Password<input id="au-pass" type="password" autocomplete="current-password" placeholder="••••••••"></label>
+    ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
+    <div class="acts"><button class="btn ghost" data-act="authback">Back</button><button class="btn dark" data-act="authpwin">Sign in</button></div>
+    <p style="font-size:.82rem;color:var(--muted);margin-top:12px">Demo accounts: maya@visionmate.demo / demo1234 — also daniel, priya, marcus, elena, jasmine, theo, aisha.</p>`
+   :`
+    <label class="f">Email<input id="au-email" type="email" autocomplete="email" value="${esc(a.email)}" placeholder="you@example.com"></label>
+    ${a.err?`<p style="color:var(--worst);margin:8px 0">${esc(a.err)}</p>`:''}
+    <div class="acts"><button class="btn dark" data-act="authsend">Email me a code</button><button class="btn ghost" data-act="authpw">Use a password</button></div>
+    <p style="margin-top:12px"><button class="btn ghost sm" data-act="authdemo">Browse the demo instead</button></p>`}
   </section>`;
 }
 function render(){
@@ -1155,7 +1177,14 @@ function obSync(){if(!ui.ob)return;const n=document.getElementById('ob-name'),e=
 let uploadTarget=null;
 const fileIn=document.getElementById('file');
 fileIn.addEventListener('change',()=>{const f=fileIn.files[0];fileIn.value='';if(!f)return;
-  const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const max=900,sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const src=c.toDataURL('image/jpeg',.82);
+  const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const max=900,sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    if(VM.db&&VM.db.enabled){c.toBlob(b=>{VM.db.uploadPhoto(b,uploadTarget).then(({path,url,error})=>{
+      if(error){toast('Upload failed: '+error);return}
+      if(uploadTarget==='pin'){syncPinFields();ui.newPin.img={src:url,path};ui.newPin.r=+(img.height/img.width).toFixed(2);pinModal()}
+      else if(uploadTarget==='headshots'){S.me.headshots.push({src:url,path});save();render();toast('Headshot added')}
+      else{S.me.living.push({src:url,path,cap:'New photo',status:'review'});save();render();toast('Location data removed. Photo sent for review.')}
+    })},'image/jpeg',.82);return}
+    const src=c.toDataURL('image/jpeg',.82);
     if(uploadTarget==='pin'){syncPinFields();ui.newPin.img={src};ui.newPin.r=+(img.height/img.width).toFixed(2);pinModal()}
     else if(uploadTarget==='headshots'){S.me.headshots.push({src});save();render();toast('Headshot added')}
     else if(uploadTarget==='living'){const item={src,cap:'New photo',status:'review'};S.me.living.push(item);save();render();toast('Location data removed. Photo sent for review.');
@@ -1199,10 +1228,13 @@ document.addEventListener('click',e=>{
       <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn int on" data-act="confirmint" data-id="${id}">Send interest</button></div>`);break}
    case 'confirmint':{const id=el.dataset.id;S.mySubs[id]='interest';const nt=document.getElementById('int-note');(S.subNotes||(S.subNotes={}))[id]=(nt?nt.value:'').trim();save();closeModal();render();toast(`You're in ${person(id).name}'s Interest column`);break}
    case 'authsend':{const em=document.getElementById('au-email').value.trim();if(!em)break;ui.auth.email=em;ui.auth.err='';ui.auth.stage='code';render();VM.db.sendCode(em).then(e=>{if(e){ui.auth.stage='email';ui.auth.err=e;render()}});break}
-   case 'authverify':{const c=document.getElementById('au-code').value.trim();if(!c)break;VM.db.verifyCode(ui.auth.email,c).then(async e=>{if(e){ui.auth.err=e;render();return}const ok=await VM.db.loadInto(S);ui.auth=null;VM.db.startMsgPoll(S,render);save();go(ok?'home':'start')});break}
+   case 'authverify':{const c=document.getElementById('au-code').value.trim();if(!c)break;VM.db.verifyCode(ui.auth.email,c).then(async e=>{if(e){ui.auth.err=e;render();return}const ok=await VM.db.loadInto(S);ui.auth=null;VM.db.startRealtime(S,render);save();go(ok?'home':'start')});break}
+   case 'authpw':ui.auth.stage='password';render();break;
+   case 'authpwin':{const em=document.getElementById('au-email').value.trim(),pw=document.getElementById('au-pass').value;if(!em||!pw)break;ui.auth.email=em;VM.db.signInPassword(em,pw).then(async e=>{if(e){ui.auth.err=e;render();return}const ok=await VM.db.loadInto(S);ui.auth=null;VM.db.startRealtime(S,render);save();go(ok?'home':'start')});break}
    case 'authback':ui.auth.stage='email';render();break;
    case 'authdemo':ui.demo=true;render();break;
    case 'signout':e.preventDefault();VM.db.signOut();break;
+   case 'oauth':{e.preventDefault();if(VM.db&&VM.db.enabled){VM.db.signInOAuth(v);break}const o=ui.ob;if(o){obSync();if(o.step<3)o.step++;render()}break}
    case 'close':closeModal();break;
    case 'addpin':ui.newPin={type:'photo',cat:ui.boardCat==='all'?'home':ui.boardCat,img:{s:'house'},title:'',note:'',r:1.2};pinModal();break;
    case 'ptype':syncPinFields();ui.newPin.type=v;pinModal();break;
@@ -1247,7 +1279,7 @@ document.addEventListener('submit',e=>{
     await VM.db.boot();
     if(!VM.db.needsAuth()){
       await VM.db.loadInto(S);
-      VM.db.startMsgPoll(S,render);
+      VM.db.startRealtime(S,render);
     }
   }
   render();

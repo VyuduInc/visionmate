@@ -1,7 +1,9 @@
-const CACHE = 'visionmate-v1';
+const CACHE = 'visionmate-v2';
 const ASSETS = [
   './',
   './index.html',
+  './db.js',
+  './config.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
