@@ -32,6 +32,13 @@ create table public.profiles (
   show_goals    boolean not null default true,
   prompts       jsonb not null default '[]',  -- [[question, answer], ...]
   music         jsonb,                        -- {spotify:{url,title}, youtube:{url,title}}
+  -- moderation: 'user' < 'mod' < 'super'. Role changes are super-only and
+  -- ban fields are staff-only — enforced by the guard trigger below, so a
+  -- compromised client can't self-promote even though owners update their row.
+  role           text not null default 'user' check (role in ('user','mod','super')),
+  banned         boolean not null default false,
+  suspended_until timestamptz,               -- temporary ban; null = none
+  ban_reason     text,
   created_at    timestamptz not null default now()
 );
 
@@ -138,9 +145,25 @@ create table public.reports (
   reported_id uuid not null references public.profiles(id) on delete cascade,
   reason      text not null check (reason in ('spam','content','harass','under18','other')),
   note        text check (char_length(coalesce(note,'')) <= 500),
+  status      text not null default 'open' check (status in ('open','resolved','dismissed')),
+  resolved_by uuid references public.profiles(id),
+  resolved_at timestamptz,
   created_at  timestamptz not null default now()
 );
 create index reports_reported_idx on public.reports(reported_id);
+create index reports_status_idx on public.reports(status);
+
+-- ---------- admin audit log ----------
+-- Every moderation action is recorded here: who did what, to whom, when.
+create table public.admin_actions (
+  id         uuid primary key default gen_random_uuid(),
+  actor_id   uuid not null references public.profiles(id) on delete cascade,
+  target_id  uuid references public.profiles(id) on delete set null,
+  action     text not null,                  -- ban|suspend|unban|role|report_resolve|report_dismiss|photo_approve|photo_reject
+  meta       jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+create index admin_actions_actor_idx on public.admin_actions(actor_id);
 
 -- ---------- entitlements (Stripe → who paid) ----------
 create table public.entitlements (
@@ -166,8 +189,12 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 
 -- Feed query: `select * from discoverable_profiles`
+-- Banned and currently-suspended users never appear in Discover.
 create view public.discoverable_profiles as
-  select * from public.profiles where public.board_is_complete(id);
+  select * from public.profiles
+  where public.board_is_complete(id)
+    and not banned
+    and (suspended_until is null or suspended_until < now());
 
 -- Safe "{owner_uuid}/{file}" path parsing for storage policies — returns null
 -- instead of erroring on files placed at a bucket root.
@@ -187,6 +214,68 @@ returns boolean language sql stable security definer set search_path = public as
   );
 $$;
 
+-- ---------- staff helpers ----------
+create or replace function public.is_staff(u uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select role in ('mod','super') from public.profiles where id = u), false);
+$$;
+
+create or replace function public.is_super(u uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'super' from public.profiles where id = u), false);
+$$;
+
+-- Banned *or currently suspended* — used to wall off writes.
+create or replace function public.is_banned(u uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select banned or suspended_until > now() from public.profiles where id = u), false);
+$$;
+
+-- Privilege-escalation guard: owners may update their own profile row, but only
+-- a super may change `role`, and only staff may touch ban fields. A regular
+-- user (or a stolen session) cannot self-promote or unban themselves.
+create or replace function public.guard_profile_admin()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- service role / SQL editor (no JWT) bypasses — guards only fence API users
+  if auth.uid() is null then return new; end if;
+  if new.role is distinct from old.role and not public.is_super() then
+    raise exception 'insufficient privilege: role changes require super';
+  end if;
+  if (new.banned is distinct from old.banned
+      or new.suspended_until is distinct from old.suspended_until
+      or new.ban_reason is distinct from old.ban_reason) and not public.is_staff() then
+    raise exception 'insufficient privilege: moderation fields require staff';
+  end if;
+  return new;
+end $$;
+
+create trigger profiles_admin_guard before update on public.profiles
+  for each row execute function public.guard_profile_admin();
+
+-- Photo guard: staff may approve/reject any photo, but may not rewrite its
+-- content or ownership — moderation, not editing.
+create or replace function public.guard_photo_mod()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return new; end if;  -- service role / SQL editor
+  if old.owner_id <> auth.uid() then
+    if not public.is_staff() then
+      raise exception 'insufficient privilege: photo moderation requires staff';
+    end if;
+    if new.owner_id is distinct from old.owner_id
+       or new.storage_path is distinct from old.storage_path
+       or new.kind is distinct from old.kind
+       or new.caption is distinct from old.caption then
+      raise exception 'staff may only change photo status';
+    end if;
+  end if;
+  return new;
+end $$;
+
+create trigger photos_mod_guard before update on public.photos
+  for each row execute function public.guard_photo_mod();
+
 -- ---------- row level security ----------
 alter table public.profiles          enable row level security;
 alter table public.pins              enable row level security;
@@ -199,43 +288,58 @@ alter table public.messages          enable row level security;
 alter table public.blocks            enable row level security;
 alter table public.reports           enable row level security;
 alter table public.entitlements      enable row level security;
+alter table public.admin_actions     enable row level security;
 
 -- profiles: readable by all signed-in users, writable only by owner
 create policy "profiles readable"      on public.profiles for select to authenticated using (true);
 create policy "own profile insert"     on public.profiles for insert to authenticated with check (id = auth.uid());
 create policy "own profile update"     on public.profiles for update to authenticated using (id = auth.uid());
+-- staff can update other profiles for moderation — the profiles_admin_guard
+-- trigger still holds: role is super-only, ban fields are staff-only.
+create policy "staff moderate profiles" on public.profiles for update to authenticated
+  using (public.is_staff());
 
--- pins & timeline: boards are public to signed-in users, owner writes
+-- pins & timeline: boards are public to signed-in users, owner writes.
+-- Banned/suspended users keep read access (so they can see the suspension
+-- notice) but every write path is walled off by `not is_banned()`.
 create policy "pins readable"          on public.pins for select to authenticated using (true);
-create policy "own pins write"         on public.pins for all    to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "own pins write"         on public.pins for all    to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid() and not public.is_banned());
 create policy "timeline readable"      on public.timeline_entries for select to authenticated using (true);
-create policy "own timeline write"     on public.timeline_entries for all to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "own timeline write"     on public.timeline_entries for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid() and not public.is_banned());
 
 -- photos: rows readable if approved, or yours; writes only as yourself.
 -- (File-level privacy for `living` is enforced by the storage policy below.)
 create policy "approved or own photos" on public.photos for select to authenticated
   using (status = 'approved' or owner_id = auth.uid());
 create policy "own photos write"       on public.photos for all to authenticated
-  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid() and not public.is_banned());
+-- staff can see every photo (review queue) and flip its status — the
+-- photos_mod_guard trigger stops them from touching anything else.
+create policy "staff read all photos"  on public.photos for select to authenticated
+  using (public.is_staff());
+create policy "staff moderate photos"  on public.photos for update to authenticated
+  using (public.is_staff()) with check (public.is_staff());
 
 -- subscriptions: support rows are public; interest rows only to the two people
 create policy "support subs public"    on public.subscriptions for select to authenticated using (type = 'support');
 create policy "interest subs private"  on public.subscriptions for select to authenticated
   using (type = 'interest' and (subscriber_id = auth.uid() or owner_id = auth.uid()));
 create policy "subscribe as self"      on public.subscriptions for insert to authenticated
-  with check (subscriber_id = auth.uid());
+  with check (subscriber_id = auth.uid() and not public.is_banned());
 create policy "resubscribe as self"    on public.subscriptions for update to authenticated
-  using (subscriber_id = auth.uid()) with check (subscriber_id = auth.uid());
+  using (subscriber_id = auth.uid()) with check (subscriber_id = auth.uid() and not public.is_banned());
 create policy "unsubscribe as self"    on public.subscriptions for delete to authenticated
   using (subscriber_id = auth.uid());
 
 -- passes: only the passer ever sees them ("not for me" is silent)
 create policy "own passes"             on public.passes for all to authenticated
-  using (passer_id = auth.uid()) with check (passer_id = auth.uid());
+  using (passer_id = auth.uid()) with check (passer_id = auth.uid() and not public.is_banned());
 
 -- conversations: the owner creates by accepting; both participants read
 create policy "owner accepts"          on public.conversations for insert to authenticated
-  with check (owner_id = auth.uid() and exists (
+  with check (owner_id = auth.uid() and not public.is_banned() and exists (
     select 1 from public.subscriptions s
     where s.owner_id = auth.uid() and s.subscriber_id = member_id and s.type = 'interest'));
 create policy "participants read"      on public.conversations for select to authenticated
@@ -248,18 +352,28 @@ create policy "participants read msgs" on public.messages for select to authenti
   using (exists (select 1 from public.conversations c
     where c.id = conversation_id and (c.owner_id = auth.uid() or c.member_id = auth.uid())));
 create policy "participants send"      on public.messages for insert to authenticated
-  with check (sender_id = auth.uid() and exists (select 1 from public.conversations c
+  with check (sender_id = auth.uid() and not public.is_banned() and exists (select 1 from public.conversations c
     where c.id = conversation_id and (c.owner_id = auth.uid() or c.member_id = auth.uid())));
 
 -- blocks: only the blocker ever sees them (blocking is silent)
 create policy "own blocks"             on public.blocks for all to authenticated
   using (blocker_id = auth.uid()) with check (blocker_id = auth.uid());
 
--- reports: file as yourself, read back only your own
+-- reports: file as yourself, read back only your own; staff work the queue
 create policy "report as self"         on public.reports for insert to authenticated
   with check (reporter_id = auth.uid());
 create policy "own reports"            on public.reports for select to authenticated
   using (reporter_id = auth.uid());
+create policy "staff read reports"     on public.reports for select to authenticated
+  using (public.is_staff());
+create policy "staff resolve reports"  on public.reports for update to authenticated
+  using (public.is_staff()) with check (public.is_staff());
+
+-- admin_actions: staff write the audit trail, staff read it; no updates/deletes
+create policy "staff write audit"      on public.admin_actions for insert to authenticated
+  with check (actor_id = auth.uid() and public.is_staff());
+create policy "staff read audit"       on public.admin_actions for select to authenticated
+  using (public.is_staff());
 
 -- entitlements: read own row only (writes happen via service role in the webhook)
 create policy "own entitlement"        on public.entitlements for select to authenticated

@@ -59,8 +59,37 @@ Webhook endpoint: `https://YOUR_REF.supabase.co/functions/v1/stripe-webhook`
 | "Not for me" is silent | `passes` readable only by the passer |
 | Living photos only to accepted people | private `living` bucket + storage RLS via `is_accepted()` |
 | Board minimums before Discover | `board_is_complete()` + `discoverable_profiles` view (2 headshots, 2 rooms, 5 pins, 2 milestones per track) |
+| Banned/suspended invisible + read-only | `is_banned()` in write policies + `discoverable_profiles` filter |
+| Role changes are super-only; ban fields staff-only | `guard_profile_admin` trigger (owners update their row, but can't self-promote) |
+| Staff can approve/reject photos, nothing else | `guard_photo_mod` trigger locks owner/kind/path/caption |
 
-## 5. How the frontend maps to the DB
+## 5. Moderation console (#admin)
+
+Two staff tiers: **`mod`** (reports queue, photo review, suspend, ban) and
+**`super`** (everything a mod does, plus grant/revoke roles). `user` is everyone
+else. Make yourself super after first sign-in:
+
+```sql
+update public.profiles set role = 'super' where id = 'your-user-uuid';
+```
+
+The console (`#admin`, nav link appears for staff) has five tabs:
+
+- **Overview** — member counts, new-this-week, open reports, pending photos, suspensions/bans, plus the last admin actions
+- **Reports** — every filed report with reporter/reported names; resolve, dismiss, or ban the reported user in one click
+- **Photo review** — pending room photos with Approve/Reject (only approved photos ever render)
+- **Members** — searchable user list with role + status badges; suspend 7d/30d, ban, restore, and (super only) role chips
+- **Audit log** — `admin_actions` records every moderation action: actor, target, action, timestamp
+
+Password recovery is self-service: "Forgot password?" on the sign-in screen
+sends a reset email (`resetPasswordForEmail`). Admin-triggered resets would
+need a service-role edge function — skipped deliberately since emails aren't
+stored in `profiles` (privacy).
+
+Demo: sign in as `admin@visionmate.demo` / `demo1234`, or browse demo mode —
+the demo account is a super so the console is fully clickable.
+
+## 6. How the frontend maps to the DB
 
 `db.js` translates between the app's `S` state object and Postgres on every `save()` (debounced write-through) and at boot:
 
@@ -70,10 +99,7 @@ Webhook endpoint: `https://YOUR_REF.supabase.co/functions/v1/stripe-webhook`
 - `S.people` ← `discoverable_profiles` + related pins/timeline/approved photos
 - Photo art descriptors ride in `photos.meta` / `pins.meta` until real uploads land in Storage (then `storage_path` holds `{uid}/{file}` and `art()` renders `{src}`)
 
-## 6. Still to do
+## 7. Still to do
 
-- **Real photo upload** — file input currently stores art descriptors; wire it to `supabase.storage` + the pending→approved review queue
-- **Realtime chat** — swap the 4s poll for a Supabase Realtime channel on `messages`
-- **Apple/Google OAuth** — buttons are placeholders; enable providers in the dashboard
-- **Password vs OTP UX** — OTP keeps it passwordless; seeded demo users sign in with password or OTP
+- **Apple/Google OAuth** — buttons are wired; enable providers in the dashboard
 - **Business model decision** → then the Stripe path above goes live
