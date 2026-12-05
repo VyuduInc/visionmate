@@ -179,23 +179,19 @@ VM.db = (() => {
       id: s.subscriber_id, type: s.type, note: s.note || "",
       when: new Date(s.created_at).toLocaleDateString(),
     }));
-    // incoming subscribers may not be discoverable — make sure person() resolves
-    const known = new Set(S.people.map(p => p.id));
-    const missing = S.subscribers.map(s => s.id).filter(id => !known.has(id));
-    if (missing.length) {
-      const { data: extra } = await sb.from("profiles").select("*").in("id", missing);
-      const [ep, et, eph] = await Promise.all([
-        sb.from("pins").select("*").in("owner_id", missing),
-        sb.from("timeline_entries").select("*").in("owner_id", missing),
-        sb.from("photos").select("*").in("owner_id", missing).eq("status", "approved"),
+    // load a subscriber who isn't in the discoverable set (incomplete board etc.)
+    const ensurePerson = async (id) => {
+      if (S.people.find(p => p.id === id)) return;
+      const { data: p } = await sb.from("profiles").select("*").eq("id", id).maybeSingle();
+      if (!p) return;
+      const [pp, pt, ph] = await Promise.all([
+        sb.from("pins").select("*").eq("owner_id", id),
+        sb.from("timeline_entries").select("*").eq("owner_id", id),
+        sb.from("photos").select("*").eq("owner_id", id).eq("status", "approved"),
       ]);
-      const especs = await photosToSpecs(eph.data);
-      (extra || []).forEach(p => S.people.push(profileToPerson(
-        p,
-        (ep.data || []).filter(x => x.owner_id === p.id),
-        (et.data || []).filter(x => x.owner_id === p.id),
-        especs.filter(x => x.owner_id === p.id), 0, 0)));
-    }
+      S.people.push(profileToPerson(p, pp.data, pt.data, await photosToSpecs(ph.data), 0, 0));
+    };
+    for (const s of S.subscribers) await ensurePerson(s.id);
 
     S.passed = (passesRes.data || []).map(r => ({ id: r.passed_id, type: "interest", note: "", when: "" }));
     S.acceptedBy = (convsRes.data || []).filter(c => c.member_id === uid).map(c => c.owner_id);
@@ -338,6 +334,26 @@ VM.db = (() => {
             convs[other] = c.id;
             incomingMsg(S, other, m, render);
           });
+      })
+      // someone just subscribed to you (support or interest)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "subscriptions",
+        filter: `owner_id=eq.${user.id}` }, async (payload) => {
+        const s = payload.new;
+        if (!S.people.find(p => p.id === s.subscriber_id)) {
+          const { data: p } = await sb.from("profiles").select("*").eq("id", s.subscriber_id).maybeSingle();
+          if (p) {
+            const [pp, pt, ph] = await Promise.all([
+              sb.from("pins").select("*").eq("owner_id", s.subscriber_id),
+              sb.from("timeline_entries").select("*").eq("owner_id", s.subscriber_id),
+              sb.from("photos").select("*").eq("owner_id", s.subscriber_id).eq("status", "approved"),
+            ]);
+            S.people.push(profileToPerson(p, pp.data, pt.data, await photosToSpecs(ph.data), 0, 0));
+          }
+        }
+        S.subscribers.unshift({ id: s.subscriber_id, type: s.type, note: s.note || "", when: "just now" });
+        const name = (S.people.find(p => p.id === s.subscriber_id) || {}).name || "Someone";
+        if (typeof toast === "function") toast(s.type === "interest" ? `${name} is interested in you` : `${name} supports your vision`);
+        render();
       })
       .subscribe(status => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") startMsgPoll(S, render);
