@@ -68,6 +68,10 @@ VM.db = (() => {
     clauses: (({ note, ...rest }) => rest)(p.clauses || {}),
     clauseNote: (p.clauses || {}).note || "",
     showClauses: p.show_clauses !== false,
+    bring: p.bring || [],
+    nonneg: (p.nonneg || {}).items || [],
+    nonnegNote: (p.nonneg || {}).note || "",
+    showBring: p.show_bring !== false, showNonNeg: p.show_nonneg !== false,
     pins: (pins || []).sort((a, b) => a.position - b.position).map(rowToPin),
     timeline: { best: (tl || []).filter(t => t.track === "best"), worst: (tl || []).filter(t => t.track === "worst") },
     support: support || 0, interest: interest || 0, reply: "",
@@ -249,6 +253,9 @@ VM.db = (() => {
       prompts: m.prompts || [], music: m.music || null,
       clauses: m.clauses && Object.keys(m.clauses).some(k => m.clauses[k]) ? { ...m.clauses, note: m.clauseNote || null } : null,
       show_clauses: m.showClauses !== false,
+      bring: m.bring && m.bring.length ? m.bring : null,
+      nonneg: (m.nonneg && m.nonneg.length) || m.nonnegNote ? { items: m.nonneg || [], note: m.nonnegNote || null } : null,
+      show_bring: m.showBring !== false, show_nonneg: m.showNonNeg !== false,
     });
 
     // my board content: replace-all (nothing references these rows)
