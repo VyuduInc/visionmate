@@ -99,6 +99,16 @@ update public.profiles set clauses='{"dating":"talk","engaged":"talk","marriage"
 update public.profiles set clauses='{"dating":"sessions","engaged":"ladder","marriage":"ladder","fidelity":"zero","note":"Coaching taught me the comeback is a skill. So is staying."}' where id='44444444-4444-4444-8444-444444444444';
 update public.profiles set clauses='{"engaged":"sessions","marriage":"ladder","fidelity":"repair"}' where id='88888888-8888-4888-8888-888888888888';
 
+-- "what I bring" + non-negotiables
+update public.profiles set bring='["cook","family","care"]', nonneg='{"items":["kids","faith","smoke"],"note":"Faith and family dinner are not negotiable."}' where id='11111111-1111-4111-8111-111111111111';
+update public.profiles set bring='["build","handy","steady"]', nonneg='{"items":["pets","kids"]}' where id='22222222-2222-4222-8222-222222222222';
+update public.profiles set bring='["steady","handy","garden"]', nonneg='{"items":["sober"]}' where id='33333333-3333-4333-8333-333333333333';
+update public.profiles set bring='["home","cook","family"]', nonneg='{"items":["kids","fam"]}' where id='44444444-4444-4444-8444-444444444444';
+update public.profiles set bring='["garden","cook"]', nonneg='{"items":["pets","city"]}' where id='55555555-5555-4555-8555-555555555555';
+update public.profiles set bring='["cook","care","steady"]', nonneg='{"items":["smoke"]}' where id='66666666-6666-4666-8666-666666666666';
+update public.profiles set bring='["garden","care","home"]', nonneg='{"items":["pets","kids"]}' where id='77777777-7777-4777-8777-777777777777';
+update public.profiles set bring='["family","cook","care"]', nonneg='{"items":["faith","kids","fam"]}' where id='88888888-8888-4888-8888-888888888888';
+
 -- ---------- photos (art-descriptor placeholders until real uploads exist) ----------
 insert into public.photos (owner_id, kind, storage_path, caption, meta, status, position) values
  -- maya

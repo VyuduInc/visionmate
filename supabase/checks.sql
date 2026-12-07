@@ -213,6 +213,26 @@ begin
   select count(*) into n from public.profiles
    where clauses ? 'fidelity' and clauses->>'fidelity' not in ('zero','repair','casebycase');
   if n <> 0 then raise exception '% profiles have invalid fidelity stance', n; end if;
+
+  -- "what I bring" + non-negotiables round-trip and validity
+  if not (select bring @> '["cook"]' from public.profiles where id='11111111-1111-4111-8111-111111111111') then
+    raise exception 'seeded bring missing';
+  end if;
+  if not (select nonneg->'items' @> '["kids","faith"]' from public.profiles where id='11111111-1111-4111-8111-111111111111') then
+    raise exception 'seeded nonneg items missing';
+  end if;
+  select count(*) into n from public.profiles where bring is not null and exists (
+    select 1 from jsonb_array_elements_text(bring) e
+     where e.value not in ('build','cook','home','steady','handy','family','care','garden'));
+  if n <> 0 then raise exception '% profiles have invalid bring items', n; end if;
+  select count(*) into n from public.profiles where nonneg ? 'items' and exists (
+    select 1 from jsonb_array_elements_text(nonneg->'items') e
+     where e.value not in ('kids','nokids','faith','city','pets','smoke','sober','fam'));
+  if n <> 0 then raise exception '% profiles have invalid nonneg items', n; end if;
+  -- opposing non-negotiables never coexist on one profile
+  select count(*) into n from public.profiles
+   where nonneg->'items' @> '["kids"]' and nonneg->'items' @> '["nokids"]';
+  if n <> 0 then raise exception '% profiles list both kids and nokids', n; end if;
 end $$;
 
 -- owner can update their own clauses; non-owner cannot

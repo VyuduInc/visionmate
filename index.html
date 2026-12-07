@@ -279,6 +279,9 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:.84rem;font-weight:
 .rolepick{display:inline-flex;gap:4px}
 .sb.fid{background:rgba(158,74,110,.13);color:#9E4A6E}.sb.fid .k{opacity:.7}
 .seal.clause{background:rgba(52,120,107,.13);color:#2E6B5E}
+.sb.bring{background:var(--best-soft);border-color:transparent;color:var(--best)}
+.sb.nn{border-style:dashed}
+.clmatch.clash{color:var(--worst)}
 .cllist{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
 .clstep{border-left:3px solid var(--best);padding-left:10px}
 .clstep .clst{display:block;font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:1px}
@@ -895,6 +898,19 @@ const CLAUSE_SEED={
  priya:{clauses:{dating:'talk',engaged:'talk',marriage:'sessions',fidelity:'casebycase'}},
  marcus:{clauses:{dating:'sessions',engaged:'ladder',marriage:'ladder',fidelity:'zero'},clauseNote:'Coaching taught me the comeback is a skill. So is staying.'},
  aisha:{clauses:{engaged:'sessions',marriage:'ladder',fidelity:'repair'}}};
+const BRING={build:'Builds & fixes things',cook:'Cooks most days',home:'Open to staying home with kids',steady:'Calm under pressure',handy:'Cars, bikes & repairs',family:'Strong family network',care:'Real caregiving experience',garden:'Grows food & gardens'};
+const NONNEG={kids:'Wants kids',nokids:'Does not want kids',faith:'Faith-centered life',city:'Staying in this city',pets:'Must love animals',smoke:'Non-smokers only',sober:'Sober household',fam:'Close to family'};
+const NONNEG_OPPOSE={kids:'nokids',nokids:'kids'};
+const BRING_SEED={
+ me:{bring:['build','cook','steady'],nonneg:['kids','smoke','fam'],nonnegNote:'Sunday dinners matter. So does building our own.'},
+ maya:{bring:['cook','family','care'],nonneg:['kids','faith','smoke'],nonnegNote:'Faith and family dinner are not negotiable.'},
+ daniel:{bring:['build','handy','steady'],nonneg:['pets','kids']},
+ priya:{bring:['steady','handy','garden'],nonneg:['sober']},
+ marcus:{bring:['home','cook','family'],nonneg:['kids','fam']},
+ elena:{bring:['garden','cook'],nonneg:['pets','city']},
+ jasmine:{bring:['cook','care','steady'],nonneg:['smoke']},
+ theo:{bring:['garden','care','home'],nonneg:['pets','kids']},
+ aisha:{bring:['family','cook','care'],nonneg:['faith','kids','fam']}};
 const MUSIC={
  me:{spotify:{title:'Shop radio',url:'https://open.spotify.com/search/shop%20radio',items:['Bill Withers - Lovely Day','Khruangbin - Maria También','Leon Bridges - Coming Home','Fleetwood Mac - Dreams']},youtube:{title:'Woodworking I keep rewatching',url:'https://www.youtube.com/results?search_query=japanese+joinery',items:['Japanese joinery, no nails','Building a walnut dining table','Restoring a hand plane']}},
  maya:{spotify:{title:'Sunday kitchen',url:'https://open.spotify.com/search/sunday%20kitchen',items:['Anita Baker - Sweet Love','Kirk Franklin - Love Theory','H.E.R. - Best Part','Burna Boy - Last Last']},youtube:{title:'Farm life dreams',url:'https://www.youtube.com/results?search_query=homestead+vlog',items:['First year on a homestead','Raising backyard chickens']}},
@@ -930,7 +946,7 @@ function musicHTML(p,who){
   if(!cards.length)return '';
   return `<h2 style="margin-bottom:12px">What ${who} listens to and watches</h2><div class="media">${cards.join('')}</div>`;
 }
-function applyStand(st){for(const [id,v] of Object.entries(MUSIC)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t&&t.music===undefined)t.music=JSON.parse(JSON.stringify(v))}for(const [id,v] of Object.entries(STAND)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t&&t.money===undefined)Object.assign(t,JSON.parse(JSON.stringify(v)))}for(const [id,v] of Object.entries(CLAUSE_SEED)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t&&t.clauses===undefined)Object.assign(t,JSON.parse(JSON.stringify(v)))}return st}
+function applyStand(st){for(const [id,v] of Object.entries(MUSIC)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t&&t.music===undefined)t.music=JSON.parse(JSON.stringify(v))}for(const [id,v] of Object.entries(STAND)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t&&t.money===undefined)Object.assign(t,JSON.parse(JSON.stringify(v)))}for(const [id,v] of Object.entries(CLAUSE_SEED)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t&&t.clauses===undefined)Object.assign(t,JSON.parse(JSON.stringify(v)))}for(const [id,v] of Object.entries(BRING_SEED)){const t=id==='me'?st.me:st.people.find(p=>p.id===id);if(t)for(const k in v){if(t[k]===undefined)t[k]=JSON.parse(JSON.stringify(v[k]))}}return st}
 const MICON={
  provider:'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 L11 5 L11 11 L1 11 L1 5 Z" fill="currentColor"/></svg>',
  split:'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 A5 5 0 0 0 6 11 Z" fill="currentColor"/><circle cx="6" cy="6" r="4.3" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
@@ -957,16 +973,39 @@ function clauseHTML(p,isPreview){
    ${match?`<p class="clmatch">◈ ${match}</p>`:''}
    <p class="nt" style="margin-top:8px">Clauses are pledges of effort — they never apply to abuse.</p></div>`;
 }
+const hasBring=p=>p.showBring!==false&&(p.bring||[]).length>0;
+const hasNonNeg=p=>p.showNonNeg!==false&&((p.nonneg||[]).length>0||p.nonnegNote);
+function bringHTML(p,isPreview){
+  if(!hasBring(p))return '';
+  const mine=isPreview?[]:S.me.bring||[],shared=(p.bring||[]).filter(b=>mine.includes(b));
+  return `<div class="stand"><span class="eyebrow">${isPreview?'What I bring':'What '+esc(p.name)+' brings'}</span>
+   <div class="row">${p.bring.map(b=>`<span class="sb det bring">${BRING[b]}</span>`).join('')}</div>
+   ${shared.length?`<p class="clmatch">◈ Shared strengths — ${shared.map(b=>BRING[b].toLowerCase()).join(', ')}.</p>`:''}</div>`;
+}
+function nonnegHTML(p,isPreview){
+  if(!hasNonNeg(p))return '';
+  const mine=isPreview?[]:S.me.nonneg||[];
+  const shared=(p.nonneg||[]).filter(n=>mine.includes(n));
+  const clash=(p.nonneg||[]).find(n=>NONNEG_OPPOSE[n]&&mine.includes(NONNEG_OPPOSE[n]));
+  return `<div class="stand"><span class="eyebrow">Non-negotiables</span>
+   <div class="row">${(p.nonneg||[]).map(n=>`<span class="sb det nn">${NONNEG[n]}</span>`).join('')}</div>
+   ${p.nonnegNote?`<p class="why">${esc(p.nonnegNote)}</p>`:''}
+   ${shared.length&&!clash?`<p class="clmatch">◈ Aligned on ${shared.map(n=>NONNEG[n].toLowerCase()).join(', ')}.</p>`:''}
+   ${clash?`<p class="clmatch clash">◈ Deal-breaker check — you differ on kids. Worth an honest early talk.</p>`:''}</div>`;
+}
 function standHTML(p,mode){
   if(mode!=='me')p={...p,money:p.showMoney===false?null:p.money,goals:p.showGoals===false?null:p.goals};
   if(!p.money&&!p.goals)return '';
   const m=MONEY[p.money],g=GOALS[p.goals];
   if(mode==='compact')return `<div class="stand"><div class="row">${m?`<span class="sb sm money"><span class="k">Money</span>${m[0]}</span>`:''}${g?`<span class="sb sm goals"><span class="k">Goals</span>${g[0]}</span>`:''}</div></div>`;
+  const me=p.id==='me'||mode==='me'?null:S.me;
   return `<div class="stand"><span class="eyebrow">Where ${mode==='me'?'you stand':'I stand'}</span>
    <div class="row">${m?seal(p):''}${(p.detail||[]).map(d=>`<span class="sb det">${MDETAIL[d]}</span>`).join('')}</div>
    ${m?`<p class="why">${esc(p.moneyNote||m[1])}</p>`:''}
+   ${me&&m&&me.money===p.money?`<p class="clmatch">◈ You handle money the same way — ${m[0].toLowerCase()}.</p>`:''}
    <div class="row">${g?`<span class="sb goals" title="${esc(g[1])}"><span class="k">Goals</span>${g[0]}</span>`:''}</div>
-   ${g?`<p class="why">${esc(p.goalsNote||g[1])}</p>`:''}</div>`;
+   ${g?`<p class="why">${esc(p.goalsNote||g[1])}</p>`:''}
+   ${me&&g&&me.goals===p.goals?`<p class="clmatch">◈ Same order of operations — ${g[0].toLowerCase()}.</p>`:''}</div>`;
 }
 const shots=(f,bgs)=>[{s:'portrait',...f,bg:bgs[0]},{s:'portrait',...f,park:true},{s:'portrait',...f,bg:bgs[1]}];
 const pin=(cat,s,title,note,r=1,extra={})=>({id:'p'+Math.random().toString(36).slice(2,8),cat,img:s?{s,...extra}:null,title,note,r});
@@ -1165,6 +1204,8 @@ function vPerson(id,isPreview){
    <p class="bio" style="color:var(--muted)">${esc(p.bio)}</p>
    ${standHTML(p,'')}
    ${clauseHTML(p,isPreview)}
+   ${bringHTML(p,isPreview)}
+   ${nonnegHTML(p,isPreview)}
    ${isPreview?'':blocked?`<div class="subbox"><h3>You blocked ${esc(p.name)}</h3><small>${esc(p.name)} can't see your board and won't be told. Blocking does not remove a subscription they already made.</small><div class="row"><button class="btn" data-act="block" data-id="${p.id}">Unblock ${esc(p.name)}</button></div></div>`:`<div class="subbox"><h3>Subscribe to ${esc(p.name)}'s vision</h3>
     <div class="row"><button class="btn sup ${mine==='support'?'on':''}" data-act="sub" data-id="${p.id}" data-t="support">${mine==='support'?'✓ Supporting':'Support'}</button><button class="btn int ${mine==='interest'?'on':''}" data-act="sub" data-id="${p.id}" data-t="interest">${mine==='interest'?'✓ Interested':'I\'m interested'}</button></div>
     <small>${mine==='interest'?(S.acceptedBy.includes(p.id)?`${esc(p.name)} accepted you and started a conversation. <a href="#chat-${p.id}">Open chat</a>`:`You are in ${esc(p.name)}'s Interest column. Your note is your only message until ${esc(p.name)} starts the conversation.`):mine==='support'?`You are cheering ${esc(p.name)} on. Support is public and does not signal romantic interest.`:`<b>Support</b> cheers them on. <b>I'm interested</b> puts you in their private Interest column, where they can message you. Only ${esc(p.name)} can send the first message.`}</small>
@@ -1244,6 +1285,15 @@ function vProfile(){
      <div class="opts">${Object.entries(FIDELITY).map(([k,[t,d]])=>`<button type="button" class="opt ${(m.clauses||{}).fidelity===k?'on':''}" data-act="sclause" data-k="fidelity" data-v="${k}"><span class="rd"></span><div><b>${t}</b><span>${d}</span></div></button>`).join('')}</div>
      <label class="f">In your own words (optional)<textarea id="st-cnote" data-note="clauseNote" maxlength="200" placeholder="Anything else you want a partner to know about how you fight for us">${esc(m.clauseNote||'')}</textarea></label>
      <p class="nt">Clauses are pledges of effort, not entrapment — they never apply to abuse. Safety always comes first.</p>
+     <h3 style="margin-top:14px">What I bring</h3>
+     <p class="nt" style="margin:-4px 0 8px">Non-financial contributions — skills, steadiness and domestic strength you bring to a partnership.</p>
+     <div class="toggle"><span>Show on my board</span><button type="button" class="sw ${m.showBring!==false?'on':''}" data-act="showb" data-v="showBring" role="switch" aria-checked="${m.showBring!==false}" aria-label="Show what I bring"></button></div>
+     <label class="f" style="margin-top:2px"><div class="dchips">${Object.entries(BRING).map(([k,l])=>`<button type="button" data-act="sbring" data-v="${k}" class="${(m.bring||[]).includes(k)?'on':''}">${l}</button>`).join('')}</div></label>
+     <h3 style="margin-top:14px">Non-negotiables</h3>
+     <p class="nt" style="margin:-4px 0 8px">What you won't bend on — surfaced early so nobody invests months into a dead end.</p>
+     <div class="toggle"><span>Show on my board</span><button type="button" class="sw ${m.showNonNeg!==false?'on':''}" data-act="showb" data-v="showNonNeg" role="switch" aria-checked="${m.showNonNeg!==false}" aria-label="Show non-negotiables"></button></div>
+     <label class="f" style="margin-top:2px"><div class="dchips">${Object.entries(NONNEG).map(([k,l])=>`<button type="button" data-act="snonneg" data-v="${k}" class="${(m.nonneg||[]).includes(k)?'on':''}">${l}</button>`).join('')}</div></label>
+     <label class="f">In your own words (optional)<textarea id="st-nnote" data-note="nonnegNote" maxlength="200" placeholder="The things a partner should know before they invest their heart">${esc(m.nonnegNote||'')}</textarea></label>
      <div>${standHTML(m,'compact')}</div>
     </section>
     <section class="panel"><h2>Ready to be seen</h2><div class="check">${checks.map(([ok,l])=>`<div><span class="${ok?'ok':'no'}">${ok?'✓':'○'}</span>${l}</div>`).join('')}</div><p style="color:var(--muted);font-size:.84rem">A board shows in Discover once these are done. <span class="guess">Guess</span></p></section>
@@ -1635,6 +1685,8 @@ document.addEventListener('click',e=>{
    case 'sgoals':S.me.goals=S.me.goals===v?null:v;save();render();break;
    case 'sdetail':{const d=S.me.detail||(S.me.detail=[]);const i=d.indexOf(v);i>-1?d.splice(i,1):d.push(v);save();render();break}
    case 'sclause':{const c=S.me.clauses||(S.me.clauses={});c[el.dataset.k]=c[el.dataset.k]===v?null:v;save();render();break}
+   case 'sbring':{const d=S.me.bring||(S.me.bring=[]);const i=d.indexOf(v);i>-1?d.splice(i,1):d.push(v);save();render();break}
+   case 'snonneg':{const d=S.me.nonneg||(S.me.nonneg=[]);const i=d.indexOf(v);i>-1?d.splice(i,1):d.push(v);if(i===-1&&NONNEG_OPPOSE[v]){const j=d.indexOf(NONNEG_OPPOSE[v]);if(j>-1)d.splice(j,1)}save();render();break}
    case 'show':ui.show=v;render();break;
    case 'bcat':ui.boardCat=v;render();break;
    case 'ptab':ui.ptab=v;render();break;
@@ -1643,7 +1695,7 @@ document.addEventListener('click',e=>{
    case 'sub':{const id=el.dataset.id,t=el.dataset.t,p=person(id),cur=S.mySubs[id];
      if(cur===t){delete S.mySubs[id];save();render();toast(`Unsubscribed from ${p.name}'s vision`);break}
      if(t==='support'){S.mySubs[id]='support';save();render();toast(`You're supporting ${p.name}'s vision`);break}
-     openModal(`<h2>Show interest in ${esc(p.name)}</h2><p style="color:var(--muted)">You'll appear in ${esc(p.name)}'s private Interest column with your board and photos. Only ${esc(p.name)} can start a conversation, so this note is the one thing you get to say first.</p>
+     openModal(`<h2>Show interest in ${esc(p.name)}</h2><p style="color:var(--muted)">You'll appear in ${esc(p.name)}'s private Interest column with your board and photos. Only ${esc(p.name)} can start a conversation, so this note is the one thing you get to say first. Nobody else ever sees it — no public rejection, no scoreboard.</p>
       <label class="f">Your note (optional, 200 characters)<textarea id="int-note" maxlength="200" placeholder="What about ${esc(p.name)}'s vision caught your eye?"></textarea></label>
       <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn int on" data-act="confirmint" data-id="${id}">Send interest</button></div>`);break}
    case 'confirmint':{const id=el.dataset.id;S.mySubs[id]='interest';const nt=document.getElementById('int-note');(S.subNotes||(S.subNotes={}))[id]=(nt?nt.value:'').trim();save();closeModal();render();toast(`You're in ${person(id).name}'s Interest column`);break}
